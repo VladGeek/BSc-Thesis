@@ -3,9 +3,9 @@
 My Bachelor's Thesis in Computer Science at Sapienza University of Rome, entitled ***"Reconstruction-Based Visual Anomaly Detection for Outdoor Maintenance Inspection: An Evaluation on MIAD and InsPLAD"***.
 
 <p align="center">
-  <a href="https://github.com/VladGeek/BSc-Thesis/raw/main/src/thesis.pdf"><kbd>&nbsp;<br>&nbsp;&nbsp;&nbsp;Download the Thesis&nbsp;&nbsp;&nbsp;<br>&nbsp;</kbd></a>
-  &nbsp;&nbsp;
-  <a href="slides/presentation.pdf"><kbd>&nbsp;<br>&nbsp;&nbsp;&nbsp;Slides&nbsp;&nbsp;&nbsp;<br>&nbsp;</kbd></a>
+  <b><a href="https://github.com/VladGeek/BSc-Thesis/raw/main/src/thesis.pdf">Download the Thesis</a></b>
+  &nbsp;·&nbsp;
+  <b><a href="slides/presentation.pdf">Slides</a></b>
 </p>
 
 <p align="center">
@@ -16,9 +16,24 @@ My Bachelor's Thesis in Computer Science at Sapienza University of Rome, entitle
 
 ## Summary
 
-This thesis evaluates four reconstruction-based anomaly detection methods (DRAEM, Dinomaly, INP-Former and ULSAD) on MIAD, a synthetic dataset for outdoor maintenance inspection, under its original protocol, with one model per category. The evaluation is then extended to InsPLAD-fault, which contains real UAV images of power line components, to check whether the trends observed on MIAD hold on real images. All metrics are computed by one common pipeline, and no checkpoint is selected on the test set.
+Outdoor maintenance inspection checks equipment already in service, such as power lines, photovoltaic panels and wind turbines. Its images are taken from varying viewpoints, against cluttered backgrounds and on weathered surfaces, which makes anomaly detection considerably harder than on manufacturing datasets such as MVTec AD.
 
-Dinomaly and INP-Former are the best of the four methods on both datasets. At a low false positive rate, the image score rule can matter as much as the choice of the method, and recall stays limited on several MIAD categories and on InsPLAD-fault, where even the best method detects on average less than half of the faulty assets at 5% FPR.
+This thesis evaluates four reconstruction-based methods (DRAEM, Dinomaly, INP-Former and ULSAD) on MIAD under its original protocol, with one model per category, and checks on InsPLAD-fault, which contains real UAV images of power line components, whether the trends observed on the synthetic images of MIAD hold on real ones.
+
+### Contributions
+
+- A per-category evaluation on MIAD with image-level AUROC, Recall@1%FPR and AUPRO up to 30% and 5% FPR.
+- A per-asset evaluation on InsPLAD-fault with image-level AUROC and recall at 1% and 5% FPR.
+- A common evaluation pipeline: all metrics computed by the same scripts from each method's anomaly maps, at the same resolution and with the same image score rule, without selecting a checkpoint on the test set.
+
+### Main findings
+
+- Dinomaly and INP-Former are the best of the four methods on both datasets, so the main trend observed on synthetic images also holds on real ones.
+- Compared with the original MIAD benchmark, Dinomaly and INP-Former reach a considerably higher Recall@1%FPR, while their AUROC and AUPRO are not clearly higher.
+- The framework shared by Dinomaly and INP-Former, built around a frozen DINOv2 encoder, is the most likely source of their advantage.
+- The image score rule changes the mean AUROC by at most 0.03 but the mean recall at 1% FPR by up to 0.09, so at a low false positive rate it can matter as much as the choice of method.
+- On Witness Mark, every method is at chance level.
+- Usefulness depends strongly on the equipment: some methods detect 90% or more of the anomalous images at 1% FPR on Photovoltaic Module and Wind Turbine, while on InsPLAD-fault the best result is 68% at 5% FPR, on Vari-grip.
 
 ## Build
 
