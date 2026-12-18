@@ -3,12 +3,9 @@
 My Bachelor's Thesis in Computer Science at Sapienza University of Rome, entitled ***"Reconstruction-Based Visual Anomaly Detection for Outdoor Maintenance Inspection: An Evaluation on MIAD and InsPLAD"***.
 
 <p align="center">
-  <a href="https://github.com/VladGeek/BSc-Thesis/raw/main/thesis.pdf">
-    <img src="https://img.shields.io/badge/Download%20the%20Thesis-PDF-B31B1B?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Download the Thesis">
-  </a>
-  <a href="slides/presentation.pdf">
-    <img src="https://img.shields.io/badge/Slides-PDF-555555?style=for-the-badge&logo=googleslides&logoColor=white" alt="Slides">
-  </a>
+  <a href="https://github.com/VladGeek/BSc-Thesis/raw/main/src/thesis.pdf"><kbd>&nbsp;<br>&nbsp;&nbsp;&nbsp;Download the Thesis&nbsp;&nbsp;&nbsp;<br>&nbsp;</kbd></a>
+  &nbsp;&nbsp;
+  <a href="slides/presentation.pdf"><kbd>&nbsp;<br>&nbsp;&nbsp;&nbsp;Slides&nbsp;&nbsp;&nbsp;<br>&nbsp;</kbd></a>
 </p>
 
 <p align="center">
@@ -26,6 +23,7 @@ Dinomaly and INP-Former are the best of the four methods on both datasets. At a 
 ## Build
 
 ```bash
+cd src
 latexmk -pdf thesis.tex
 ```
 
