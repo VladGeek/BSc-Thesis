@@ -1,0 +1,129 @@
+\begin{figure}[ht]
+	\centering
+	\resizebox{\textwidth}{!}{%
+	\begin{tikzpicture}[
+			font=\footnotesize,
+			>={Stealth[length=2.2mm]},
+			data/.style={draw, rounded corners=1pt, minimum width=0.85cm, minimum height=0.9cm, fill=gray!8, align=center},
+			op/.style={draw, rounded corners=3pt, align=center, fill=white, inner sep=3pt},
+			eblk/.style={draw, rounded corners=1pt, minimum width=0.28cm, minimum height=1.0cm, fill=gray!15, inner sep=0pt},
+			dblk/.style={draw, rounded corners=1pt, minimum width=0.28cm, minimum height=1.0cm, fill=blue!10, inner sep=0pt},
+			net/.style={draw, rounded corners=3pt, align=center, fill=orange!12, inner sep=4pt},
+			add/.style={draw, circle, inner sep=0pt, minimum size=0.34cm, fill=white},
+			loss/.style={draw, dashed, rounded corners=2pt, align=center, inner sep=2pt, fill=white},
+			num/.style={draw, circle, inner sep=0.6pt, font=\scriptsize\bfseries, fill=white},
+			tok/.style={draw, minimum width=0.2cm, minimum height=0.2cm, inner sep=0pt},
+			flow/.style={->, thick},
+			sup/.style={->, dashed, gray!70!black}
+	]
+			\coordinate (y0) at (0,-0.95);
+			\coordinate (y1) at (0,-1.5);
+			\coordinate (y2) at (0,-2.05);
+			\coordinate (y3) at (0,0.95);
+			\coordinate (yb) at (0,-3.95);
+			\coordinate (xr) at (13.75,0);
+			% ----- input and frozen encoder (12 Transformer layers), as in Dinomaly -----
+			\node[data] (x) at (0.2,0) {input\\image};
+			\foreach \i in {1,...,10} { \node[eblk] (e\i) at ({1.35+0.42*\i}, 0) {}; }
+			\foreach \i in {11,12} { \node[eblk, dashed, draw=gray, fill=white] (e\i) at ({1.35+0.42*\i}, 0) {}; }
+			\draw[flow] (x) -- (e1);
+			\foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,9} { \draw[->] (e\i) -- (e\j); }
+			\node[font=\scriptsize, gray, anchor=north west, inner sep=1pt] at ($(e11.south west)+(-0.02,-0.24)$) {not used};
+			\begin{scope}[on background layer]
+					\node[draw, dashed, rounded corners=2pt, fit=(e3)(e6), inner sep=1.5pt] (eg1) {};
+					\node[draw, dashed, rounded corners=2pt, fit=(e7)(e10), inner sep=1.5pt] (eg2) {};
+					\node[draw, gray, rounded corners=4pt, fit=(e1)(e12), inner sep=6pt] (encbox) {};
+			\end{scope}
+
+			% ----- sum of the 8 middle layers -> F_Q -----
+			\foreach \i in {3,...,10} { \draw (e\i.north) -- (e\i.north |- y3); }
+			\draw[thick] (e3.north |- y3) -- (7.25,0.95);
+			\node[add] (agg) at (7.25,0) {$+$};
+			\draw[flow] (7.25,0.95) -- (agg);
+			\node[font=\footnotesize, above=0.02cm of $(e1.north |- y3)!0.5!(e12.north |- y3)$]
+					{frozen ViT encoder (DINOv2-R), 12 layers};
+			\node[font=\scriptsize, anchor=south west, inner sep=1pt] at (7.3,0.97) {8 middle layers};
+			\coordinate (split) at (8.4,0);
+			\draw[thick] (agg) -- (split);
+			\fill (split) circle (1.3pt);
+			\coordinate (bx) at (7.75,0);
+			\node[font=\scriptsize, above=0.02cm of $(bx)!0.5!(split)$] {$F_Q$};
+
+			% ----- INP Extractor (1): learnable tokens = queries, F_Q = keys and values -----
+			\node[net] (ext) at (10.4,0) {INP Extractor\\[-1pt]{\scriptsize cross-attention}};
+			\node[num] at (ext.north east) {1};
+			\draw[flow] (split) -- node[above, font=\scriptsize, align=center] {keys,\\[-2pt]values} (ext.west);
+			\foreach \i/\c in {1/gray!30,2/gray!30,3/gray!30,4/gray!30,5/gray!30,6/gray!30} {
+					\node[tok, fill=\c] (t\i) at ({9.56+0.24*\i}, 1.35) {}; }
+			\node[font=\scriptsize, anchor=west] at ($(t6.east)+(0.05,0)$) {$M$ learnable tokens $T$};
+			\draw[flow] ($(t1.south)!0.5!(t6.south)$) -- node[left, font=\scriptsize] {queries} ($(ext.north)+(0,0)$);
+			% ----- INPs P -----
+			\foreach \i/\c in {1/red!45,2/orange!55,3/yellow!60,4/green!45,5/cyan!45,6/violet!40} {
+					\node[tok, fill=\c] (p\i) at ({11.7+0.24*\i}, 0) {}; }
+			\draw[flow] (ext.east) -- (p1.west);
+			\node[font=\scriptsize, align=left, anchor=south west, inner sep=1pt] at ($(p1.north west)+(0,0.05)$) {$M=6$ INPs $P$\\[-2pt](of the same image)};
+
+			% ----- INP Coherence Loss (2), training only -----
+			\node[loss, draw=gray!70!black] (Lc) at (11.4,-1.75) {INP Coherence Loss $L_c$\\[-1pt]{\scriptsize nearest-INP distance}\\[-2pt]{\scriptsize (training only)}};
+			\node[num] at (Lc.north east) {2};
+			\coordinate (pc) at ($(p3.south)!0.5!(p4.south)$);
+			\draw[sup] (pc) -- (pc |- Lc.north);
+			\draw[sup] (split) |- (Lc.west);
+
+			% ----- MLP bottleneck -----
+			\node[net] (bn) at (7.75,-3.0) {MLP\\Bottleneck};
+			\draw[thick] (7.25,0.95) -- (7.75,0.95);
+			\draw[white, line width=3pt] (7.75,0.12) -- (7.75,-0.12);
+			\draw[flow] (7.75,0.95) -- (bn.north);
+
+			% ----- INP-Guided Decoder (3), right to left -----
+			\foreach \i in {1,...,8} { \node[dblk] (d\i) at ({5.97-0.42*\i}, -3.0) {}; }
+			\foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,7} { \draw[->] (d\i) -- (d\j); }
+			\draw[flow] (bn.west) -- (d1.east);
+			\begin{scope}[on background layer]
+					\node[draw, dashed, rounded corners=2pt, fit=(d1)(d4), inner sep=1.5pt] (dg2) {};
+					\node[draw, dashed, rounded corners=2pt, fit=(d5)(d8), inner sep=1.5pt] (dg1) {};
+					\node[draw, gray, rounded corners=4pt, fit=(d1)(d8), inner sep=6pt] (decbox) {};
+			\end{scope}
+			\node[num] at (decbox.north east) {3};
+			% INPs as keys and values of every decoder layer
+			\draw[thick, violet!70!black] ($(p6.east)+(0,0)$) -- (xr) -- (xr |- yb) -- (d8.south |- yb);
+			\foreach \i in {1,...,8} { \draw[->, violet!70!black] (d\i.south |- yb) -- (d\i.south); }
+			\node[font=\scriptsize, violet!70!black, anchor=north west, align=left] at ($(d1.south |- yb)+(0.25,-0.02)$)
+					{INPs = keys and values of every decoder layer};
+			\node[font=\footnotesize, align=center, anchor=north] at ($(d8.south |- yb)!0.5!(d1.south |- yb)+(0,-0.12)$)
+					{INP-Guided Decoder\\(8 layers)};
+
+			% ----- group-to-group reconstruction, as in Dinomaly -----
+			\node[add] (fe1) at (eg1 |- y0) {$+$};
+			\node[add] (fe2) at (eg2 |- y0) {$+$};
+			\node[add] (fd1) at (eg1 |- y2) {$+$};
+			\node[add] (fd2) at (eg2 |- y2) {$+$};
+			\draw[->] (eg1) -- (fe1);  \draw[->] (eg2) -- (fe2);
+			\draw[->] (dg1) -- (fd1);  \draw[->] (dg2) -- (fd2);
+			\node[font=\scriptsize, right=0.03cm of fe1] {$f_Q^{1}$};
+			\node[font=\scriptsize, right=0.03cm of fe2] {$f_Q^{2}$};
+			\node[font=\scriptsize, right=0.03cm of fd1] {$f_D^{1}$};
+			\node[font=\scriptsize, right=0.03cm of fd2] {$f_D^{2}$};
+			\node[op, minimum height=0.45cm, inner sep=2pt] (L) at ($(eg1.center |- y1)!0.5!(eg2.center |- y1)$)
+					{\makebox[1.9cm]{$D_{\cos}(f_Q^{1}, f_D^{1})$}\hspace{0.6cm}\makebox[1.9cm]{$D_{\cos}(f_Q^{2}, f_D^{2})$}};
+			\draw[->] (fe1) -- (fe1 |- L.north);  \draw[->] (fd1) -- (fd1 |- L.south);
+			\draw[->] (fe2) -- (fe2 |- L.north);  \draw[->] (fd2) -- (fd2 |- L.south);
+			\node[num] (n4) at (6.5,-1.5) {4};
+			\node[font=\scriptsize, align=left, right=0.03cm of n4] {$L_{sm}$};
+
+			% ----- test time: anomaly map and image score -----
+			\node[op] (mean) at (0.25,-1.5) {mean of the\\2 $D_{\cos}$ maps};
+			\draw[flow] (L.west) -- (mean.east);
+			\node[data, below=0.4cm of mean] (M) {anomaly\\map};
+			\draw[flow] (mean) -- (M);
+			\node[op, below=0.4cm of M] (top) {mean of top 1\%};
+			\draw[flow] (M) -- (top);
+			\node[data, below=0.4cm of top, minimum width=0.8cm, minimum height=0.8cm] (s) {$s$};
+			\draw[flow] (top) -- (s);
+			\node[font=\scriptsize, left=0.05cm of s, align=right] {image\\score};
+	\end{tikzpicture}%
+	}
+	\caption{Overview of INP-Former, adapted from \textcite{luo2025inpformer}. The encoder, the layer groups and the image score are the same as in Dinomaly (Figure~\ref{fig:dinomaly}). The INP Extractor (1) uses $M$ learnable tokens to extract $M$ INPs from the summed features $F_Q$ of the same image, and $L_c$ (2) keeps every token of $F_Q$ close to its nearest INP. The INP-Guided Decoder (3) uses the INPs as keys and values and is trained with $L_{sm}$ (4). At test time, the averaged group distances form the anomaly map, and $s$ is the mean of its top 1\% values. $L_c$ is used only during training.}
+	\label{fig:inpformer}
+\end{figure}

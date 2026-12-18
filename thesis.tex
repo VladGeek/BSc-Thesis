@@ -1,0 +1,98 @@
+% ============================================== %
+% Author: Uladzislau Rybin
+%
+% Thesis Title: Reconstruction-Based Visual Anomaly Detection for Outdoor Maintenance Inspection: An Evaluation on MIAD and InsPLAD
+%
+% Bachelor of Science in Computer Science, Sapienza University of Rome
+%
+% ============================================== %
+% Document Class
+\documentclass[oneside, noexaminfo]{sapthesis}
+
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, fit, calc, backgrounds}
+\usepackage{listings}
+\usepackage[final]{microtype}
+\usepackage[
+  backend=biber,
+  url=true,
+  style=numeric,
+  sorting=none,
+  maxnames=2,
+  minnames=1,
+  maxbibnames=99,
+  giveninits,
+  uniquename=false,
+  isbn=false
+]{biblatex}
+\addbibresource{references.bib}
+\setcounter{biburlnumpenalty}{100}
+\setcounter{biburlucpenalty}{8000}
+\setcounter{biburllcpenalty}{8000}
+\usepackage{titlesec}
+\newcommand{\say}[1]{``#1''}
+\usepackage[section]{placeins}
+\renewcommand{\floatpagefraction}{0.75}
+\usepackage[hidelinks]{hyperref}
+
+\titleformat{\chapter}[hang]{\normalfont\huge\bfseries}{\thechapter}{1em}{}
+
+% ================== METADATA ==================
+\hypersetup{
+	pdftitle={Reconstruction-Based Visual Anomaly Detection for Outdoor Maintenance Inspection: An Evaluation on MIAD and InsPLAD},
+	pdfauthor={Uladzislau Rybin},
+}
+\title{Reconstruction-Based Visual Anomaly Detection for Outdoor Maintenance Inspection: An Evaluation on MIAD and InsPLAD}
+\author{Uladzislau Rybin}
+\IDnumber{\relax}
+\course{Bachelor's Degree in Computer Science}
+\courseorganizer{Faculty of Information Engineering, Computer Science and Statistics}
+\AcademicYear{2025/2026}
+\advisor{Prof. Marco Raoul Marini}
+\coadvisor{Valerio Pradisi}
+\authoremail{\relax}
+\copyyear{2026}
+\copyrightstatement{\copyright\ 2026 Uladzislau Rybin. Licensed under CC BY-NC-SA 4.0.}
+\thesistype{Bachelor's Thesis}
+
+% ================== DOCUMENT ==================
+\begin{document}
+
+\makeatletter
+\def\SAP@IDnumberLabel#1\par{\par}
+\def\SAP@emailLabel#1\par{}
+\makeatother
+
+\frontmatter
+
+\hypersetup{pageanchor=false}
+\maketitle
+\hypersetup{pageanchor=true}
+
+% ================== DEDICATION ==================
+\dedication{
+  \say{When the ending is unknown and the distance is unknown,\\ that's when you know who you are}\\--- David Goggins
+}
+
+% ================== TABLE OF CONTENTS ==================
+\hypersetup{linkcolor=black}
+\tableofcontents
+
+% ================== CHAPTERS ==================
+\mainmatter
+\input{./chapters/01-introduction}
+\input{./chapters/02-background}
+\input{./chapters/03-methods}
+\input{./chapters/04-experiments}
+\input{./chapters/05-results}
+\input{./chapters/06-conclusions}
+
+% ================== ACKNOWLEDGMENTS ==================
+\input{./chapters/acknowledgements}
+
+\backmatter
+
+% ================== BIBLIOGRAPHY ==================
+\printbibliography[heading=bibintoc]
+\end{document}

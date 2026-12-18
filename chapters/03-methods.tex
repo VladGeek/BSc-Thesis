@@ -1,0 +1,247 @@
+\chapter{Methods} \label{chap:methods}
+This chapter describes the four methods evaluated in this work: DRAEM~\cite{zavrtanik2021draem}, Dinomaly~\cite{guo2025dinomaly}, INP-Former~\cite{luo2025inpformer} and ULSAD~\cite{patra2024ulsad}.
+All of them are trained only on normal images and produce for each test image an anomaly map, from which a single image score is derived (Section~\ref{subsec:evaluation_levels}).
+They are all reconstruction-based according to the criterion of Section~\ref{sec:taxonomy}, but they differ in what they reconstruct, in how they prevent the reconstruction network from also reproducing anomalies, and in the type of anomaly they are designed for.
+
+DRAEM is the only one of the four methods that is also part of the MIAD benchmark, where it obtained the highest mean image-level AUROC~\cite{bao2023miad}, so it serves as a reference between the results of this work and the published ones.
+Dinomaly and INP-Former represent the recent methods that reconstruct the features of a frozen Vision Transformer and both report leading results on MVTec AD, VisA and Real-IAD~\cite{guo2025dinomaly,luo2025inpformer}.
+Since INP-Former is built on Dinomaly~\cite{luo2025inpformer}, comparing the two also shows the effect of the mechanism it adds.
+ULSAD is the only method designed for both structural and logical anomalies~\cite{patra2024ulsad}, which is relevant because three of the seven MIAD categories contain logical anomalies~\cite{bao2023miad}.
+
+Each method is described below as proposed by its authors, followed by its main strengths and limitations as reported in the literature.
+
+\section{DRAEM} \label{sec:draem}
+DRAEM, short for discriminatively trained reconstruction anomaly embedding model, was designed for surface AD or, in other words, for detecting local image regions that clearly deviate from the normal appearance~\cite{zavrtanik2021draem}.
+It is composed of two sub-networks, a reconstructive and a discriminative one.
+To overcome the lack of anomalies in the training set, DRAEM creates artificial ones by blending a foreign texture into normal images.
+The reconstructive sub-network learns to remove these simulated anomalies, while the discriminative sub-network receives both the corrupted image and its reconstruction and learns to segment the simulated anomaly from them~\cite{zavrtanik2021draem}.
+Unlike the other three methods, it reconstructs the image itself and does not use any pre-trained network~\cite{draem_repo}.
+The method can be described in three parts: the anomaly simulation, the reconstructive sub-network and the discriminative sub-network. Figure~\ref{fig:draem} gives an overview of the method.
+
+\input{resources/figures/draem_figure.tex}
+
+\subsection{Anomaly Simulation}
+To create an anomalous training sample, DRAEM combines a normal training image with a texture image taken from a dataset unrelated to the training data, the Describable Textures Dataset (DTD)~\cite{zavrtanik2021draem, cimpoi2014dtd}.
+A Perlin noise image~\cite{perlin1985image} is generated and used to obtain a mask that decides where the anomaly is placed and gives it an irregular shape~\cite{zavrtanik2021draem}.
+The texture is modified with three random augmentations, such as a change of brightness or color, and the part of it selected by the mask is then blended onto the normal image with random opacity, so that the anomalies range from fully pasted textures to regions that differ only slightly from the normal surface~\cite{zavrtanik2021draem}.
+The mask used for pasting the texture onto the image also serves as a pixel-level label~\cite{zavrtanik2021draem}.
+
+According to the authors, the simulated anomalies do not have to look like real ones, but only to lie just outside the normal distribution, since the discriminative sub-network learns how an anomalous region differs from its reconstruction rather than what the anomaly looks like (Section~\ref{subsec:draem_disc})~\cite{zavrtanik2021draem}.
+
+\subsection{Reconstructive Sub-Network}
+The reconstructive sub-network is an encoder-decoder that receives the corrupted image $I_a$ and is trained to output the original image $I$~\cite{zavrtanik2021draem}.
+The reconstruction $I_r$ is compared with the original image $I$ using an $\ell_2$ loss and a loss based on the structural similarity index (SSIM)~\cite{wang2004ssim}, which compares local patches, whereas the $\ell_2$ loss treats neighboring pixels as independent~\cite{zavrtanik2021draem}:
+\begin{equation}
+	L_{rec}(I, I_r) = \lambda L_{SSIM}(I, I_r) + \ell_2(I, I_r),
+\end{equation}
+where $L_{SSIM}$ is the mean of $1-\mathrm{SSIM}$ over all pixel positions, computed on patches of $I$ and $I_r$ centered at each position, and $\lambda$ is a hyperparameter that sets the weight of the SSIM term relative to the $\ell_2$ term~\cite{zavrtanik2021draem}.
+
+The loss is high wherever the reconstruction differs from the original image, for example wherever a simulated anomaly has not been removed.
+The sub-network is therefore trained to replace anomalous regions with plausible normal content while leaving the normal regions unchanged~\cite{zavrtanik2021draem}.
+Since the target here is the clean image, copying the input does not minimize the loss inside the simulated anomalies, so the identity mapping of Section~\ref{sec:taxonomy} is directly penalized during training.
+
+At test time no anomaly is simulated, and the image is given directly to the reconstructive sub-network.
+If it contains a real anomaly, the sub-network is expected to replace it with normal-looking content, as it did for the simulated ones, so that the image and its reconstruction differ mainly in the anomalous region~\cite{zavrtanik2021draem}.
+The discriminative sub-network later exploits this difference for the generation of the anomaly map.
+
+\subsection{Discriminative Sub-Network} \label{subsec:draem_disc}
+The discriminative sub-network has a U-Net-like architecture~\cite{zavrtanik2021draem,ronneberger2015unet}.
+Its input is the channel-wise concatenation of the corrupted image and its reconstruction, which means that the two RGB images are stacked into a single six-channel image, so that at every pixel the network sees both the original and the reconstructed appearance~\cite{zavrtanik2021draem}.
+Because the reconstructive sub-network restores normality, the two images differ significantly in anomalous regions, and the network uses this difference to produce an anomaly map $M_o$ of the same size as the input image.
+Instead of comparing the two images with a fixed similarity function such as SSIM, the network learns from the data how an anomalous region differs from its reconstruction~\cite{zavrtanik2021draem}.
+
+During training, $M_o$ is compared with the simulated mask using the focal loss~\cite{lin2017focal}.
+The focal loss is a variant of the cross-entropy that reduces the weight of the pixels the network already classifies correctly with high confidence, so that training concentrates on the hard ones~\cite{lin2017focal}, and DRAEM uses it to make the segmentation of such hard examples more robust~\cite{zavrtanik2021draem}.
+The two sub-networks are trained jointly by minimizing the sum of the reconstruction and segmentation losses, so the reconstructive sub-network also receives a training signal from the discriminative one~\cite{zavrtanik2021draem}.
+At test time, $M_o$ is used directly as the anomaly map, and the image score is the maximum of the map after smoothing it with a mean filter, which aggregates the local responses~\cite{zavrtanik2021draem}.
+
+\subsection{Strengths and Limitations}
+As DRAEM was designed for surface anomalies, it performs well when the defect changes the local appearance of the object, and it localizes this type of defect more accurately than the methods it was compared with in terms of pixel-level AP~\cite{zavrtanik2021draem}.
+On MIAD, it obtains the highest mean image-level AUROC of the benchmark~\cite{bao2023miad}.
+
+Its main weakness comes from the simulated anomalies themselves.
+Since they are pasted textures, the model learns mainly to recognize regions whose appearance has changed, so anomalies that differ only slightly from normal images, such as missing parts, remain difficult to detect~\cite{zavrtanik2021draem}.
+On MIAD, DRAEM proves to be better suited to surface than to logical anomalies, which the authors relate to the fact that logical anomalies cannot be simulated well with simple augmentations~\cite{bao2023miad}.
+
+\section{Dinomaly} \label{sec:dinomaly}
+\textcite{guo2025dinomaly} developed Dinomaly to address the task of multi-class anomaly detection, motivated by the performance gap between class-separated and multi-class models.
+Multi-class models tend to suffer more from identity mapping because the diversity of the normal patterns drives the network to generalize also to unseen anomalous patterns; for this reason, Dinomaly includes several elements designed to prevent it~\cite{guo2025dinomaly}.
+While methods like DRAEM reconstruct pixels, Dinomaly reconstructs image features: a frozen Vision Transformer (ViT)~\cite{dosovitskiy2021vit} pre-trained with DINOv2~\cite{oquab2024dinov2} acts as the encoder and extracts the features of the image, which a decoder built from Transformer layers then learns to reconstruct~\cite{guo2025dinomaly}.
+
+Although designed for the multi-class setting, in this work Dinomaly is trained separately for each category, similarly to the other methods.
+The method can be described through the three elements that prevent identity mapping: the noisy bottleneck, linear attention and loose reconstruction. Figure~\ref{fig:dinomaly} gives an overview of the method.
+
+\input{resources/figures/dinomaly_figure.tex}
+
+\subsection{Noisy Bottleneck}
+To prevent the decoder from just learning to copy the features (identity mapping, which the authors reframe as over-generalization), Dropout is activated inside the MLP bottleneck that collects the features of the encoder~\cite{guo2025dinomaly}.
+During training, Dropout corrupts the input the decoder receives from the encoder by randomly setting each activation of the bottleneck to zero with a probability given by the drop rate, a hyperparameter set to 0.2 by default and to 0.4 on the more diverse Real-IAD dataset~\cite{guo2025dinomaly}.
+In this way copying the input would result in a high reconstruction error, since the targets are the uncorrupted encoder features, so the decoder learns to fill the missing values from what it has learned from normal data.
+Anomalies inside the image do not fit into the learned regularities and are restored by the decoder towards a more normal-looking appearance, and the discrepancy with the encoder features becomes large in these regions.
+Hence, Dropout acts as a pseudo feature anomaly that perturbs the normal representation, analogous to a denoising autoencoder~\cite{guo2025dinomaly}.
+
+This mechanism can be compared with the anomaly simulation of DRAEM: both corrupt normal data during training and ask the network to restore it, but DRAEM pastes hand-crafted synthetic anomalies onto the input image, while Dinomaly perturbs the features without any anomaly generation strategy, which the authors argue makes it more universal across domains and datasets~\cite{guo2025dinomaly}.
+
+\subsection{Linear Attention}
+The decoder of Dinomaly is built from Transformer layers, which process an image as a sequence of tokens, one for each patch~\cite{dosovitskiy2021vit}.
+In the attention of each layer, every token, called the query, is updated with a weighted combination of all the tokens, called the keys, and the weight of each key depends on its similarity with the query~\cite{vaswani2017attention}.
+In standard softmax attention these weights tend to concentrate on the patch at the same position as the query~\cite{guo2025dinomaly}.
+In the extreme case the attention map becomes an identity matrix, so every token is passed to the next layer unchanged and an anomalous patch is copied instead of being restored~\cite{guo2025dinomaly}.
+
+To prevent this, Dinomaly replaces softmax attention in the decoder with linear attention~\cite{guo2025dinomaly,katharopoulos2020linear}.
+Softmax computes the weights with an exponential, which probably lets the few keys most similar to the query, such as the token itself, dominate all the others.
+Linear attention computes them without the exponential, so it cannot focus on single tokens and distributes its attention over the whole image~\cite{guo2025dinomaly}.
+In supervised tasks this is considered a weakness, but in Dinomaly it forces the decoder to restore the features of each patch from the context of the entire image, which reduces the chance of copying an anomalous patch unchanged~\cite{guo2025dinomaly}.
+In addition, linear attention was originally proposed to reduce the computational cost, lowering the complexity from $O(N^2 d)$ to $O(N d^2)$, where $N$ is the number of tokens and $d$ their dimension~\cite{katharopoulos2020linear, guo2025dinomaly}.
+As a result, the decoder also becomes cheaper, without a drop in performance~\cite{guo2025dinomaly}.
+
+\subsection{Loose Reconstruction}
+This element is split into two aspects: loose constraint and loose loss~\cite{guo2025dinomaly}.
+First, following the intuition of knowledge distillation, the authors propose a different reconstruction scheme.
+In layer-to-layer schemes each encoder layer used as a target is matched with one decoder layer, and the authors argue that with many pairs to match the decoder can imitate the encoder too closely, even when the input is anomalous, which makes identity mapping more likely.
+\textcite{guo2025dinomaly}, instead, split the eight encoder layers into two groups of four, one low-level and one high-level, sum the feature maps within each group and compare each decoder group with the corresponding encoder group.
+This loosens the correspondence between single layers and lets the decoder deviate from the encoder on inputs that depart from normal data.
+Two groups are used instead of a single one because mixing low-level and high-level features into one group harms the localization of anomalies~\cite{guo2025dinomaly}.
+
+Second, the loss is also modified: it no longer forces every position of the feature map to be reconstructed equally well~\cite{guo2025dinomaly}.
+The loss is the cosine distance between each encoder group and the corresponding decoder group.
+The change is that the positions with the smallest distance in the batch, which are the ones already reconstructed well, have their gradient multiplied by 0.1, so that most of the effort goes to the positions that are still reconstructed poorly.
+At test time, the cosine distance between the encoder and the decoder group is computed at every position, the distances of the two groups are averaged into the anomaly map, and the image score is the mean of its top 1\% values~\cite{guo2025dinomaly}.
+
+The elements of Dinomaly do not work as separate improvements, but as a system~\cite{guo2025dinomaly}.
+In the ablation study, the authors state that the noisy bottleneck and the loose loss improve the results on their own, while linear attention and the loose constraint bring little or no gain without the noisy bottleneck.
+For the loose constraint, the authors explain that without the injected noise it makes the reconstruction too easy~\cite{guo2025dinomaly}, which suggests that the freedom given to the decoder is useful only as long as the dropout prevents it from simply copying the input.
+
+\subsection{Strengths and Limitations}
+Dinomaly benefits from scaling its pre-trained backbone, as its performance grows with the size of the ViT~\cite{guo2025dinomaly}.
+Even with the smallest ViT, the model obtains state-of-the-art results.
+Besides performing well in the multi-class setting, the method matches the performance of the class-separated methods it is compared with, helping to close a well-known gap.
+Its class-separated version, which is the one used in this work, performs even slightly better~\cite{guo2025dinomaly}.
+
+The use of a pre-trained backbone is both a benefit and a limitation, as the method relies entirely on its features: the encoder stays frozen, so it is never adapted to the images of the target domain, and a weaker backbone lowers the results~\cite{guo2025dinomaly}.
+The authors also point out that Vision Transformers have a high computational cost, which can be a barrier when inference has to be fast or hardware is limited.
+Another limitation is that the input image is resized to $448 \times 448$ pixels and then center-cropped to $392 \times 392$, a choice made, following PatchCore, to reduce the influence of the background~\cite{guo2025dinomaly}.
+As the crop removes the image area at the borders, the authors acknowledge that defects located in those areas become invisible to the model~\cite{guo2025dinomaly}.
+This may be a problem specifically for outdoor inspection, where the viewpoint varies~\cite{bao2023miad} and the inspected object, or its defect, is not necessarily at the center of the image.
+
+\section{INP-Former} \label{sec:inpformer}
+INP-Former is a method that adopts many aspects from Dinomaly (Section~\ref{sec:dinomaly}) and adds a mechanism whose purpose is to be more robust to variations in appearance and position between the training and the test images~\cite{luo2025inpformer}.
+In particular, it uses the same frozen encoder, input size, number of decoder layers, grouping of the layers and image score as Dinomaly~\cite{luo2025inpformer}.
+The name of the model is taken from Intrinsic Normal Prototypes (INPs), which by default are six feature vectors with 768 dimensions, the feature size of the ViT-Base encoder~\cite{dosovitskiy2021vit}, extracted from the encoder features of the analyzed image itself rather than from the training set~\cite{luo2025inpformer}.
+During training, which uses only normal images, the INP Extractor learns to create INPs that contain the normal information of an image~\cite{luo2025inpformer}.
+Unlike the prototypes of memory bank methods such as PatchCore~\cite{roth2022patchcore}, the INPs are not stored after training, but extracted again from every test image and guide the decoder, which reconstructs the features using combinations of them~\cite{luo2025inpformer}.
+The INPs are thus meant to act as an information bottleneck that lets the normal information through and leaves the anomalies behind, which counters identity mapping~\cite{luo2025inpformer}.
+The contribution of the authors consists of four elements: the INP Extractor, the INP Coherence Loss, the INP-Guided Decoder and the Soft Mining Loss~\cite{luo2025inpformer}.
+The method is outlined in Figure~\ref{fig:inpformer}.
+
+\input{resources/figures/inpformer_figure.tex}
+
+\subsection{INP Extractor} 
+The role of the INP Extractor is to compress the features extracted by the encoder into $M$ INPs~\cite{luo2025inpformer}.
+Its input is $F_Q$, obtained by summing the features of the encoder layers element-wise, which yields a single feature vector for each image patch.
+The extractor holds $M$ learnable tokens, which are trained like the other weights of the network and then stay the same for every image~\cite{luo2025inpformer}.
+Through cross-attention, a variant of the attention of Section~\ref{sec:dinomaly} in which the queries come from one set of tokens and the keys and values from another~\cite{vaswani2017attention}, each learnable token weighs all the patch tokens of $F_Q$ and aggregates them into one INP~\cite{luo2025inpformer}.
+Since these weights depend on the image, the same learnable tokens produce different INPs for every image, and the authors show that the INPs focus on different regions, such as the object, its edges or the background~\cite{luo2025inpformer}.
+
+To ensure that the INPs represent only normal features, a coherence loss $L_c$ is used during training~\cite{luo2025inpformer}.
+This loss minimizes the distance between the feature of each patch extracted by the encoder and its nearest INP~\cite{luo2025inpformer}:
+\begin{equation}
+	L_c = \frac{1}{N} \sum_{i=1}^{N} \min_{m \in \{1,\dots,M\}} D_{\cos}\left(F_Q(i), p_m\right),
+\end{equation}
+where $F_Q(i)$ is the $i$-th of the $N$ patch tokens of $F_Q$, $p_m$ is the $m$-th INP and $D_{\cos}$ is the cosine distance~\cite{luo2025inpformer}.
+In this way, the INP Extractor learns during training to put only normal information inside the INPs, so that at test time, when the loss is no longer computed, the anomalies contained in the test images are expected to be filtered out~\cite{luo2025inpformer}.
+
+\subsection{INP-Guided Decoder}
+The authors observe that the distance between each token of $F_Q$ and its nearest INP could itself be used as an anomaly score, but the resulting anomaly maps are noisy, because rare normal regions lie far from every single INP and are therefore scored as anomalous~\cite{luo2025inpformer}.
+For this reason, a key element of the method is a decoder which combines both the encoder features and the INPs to produce a reconstruction that is accurate for normal regions and diminishes the risk of identity mapping.
+The input of the decoder is the output of the bottleneck, which fuses the features of the encoder, while the INPs guide the reconstruction.
+In every layer, each decoder token is compared with the INPs to decide how much of each INP the token receives, so the output of its attention is a weighted combination of INPs~\cite{luo2025inpformer}.
+This is an attention in which the decoder tokens are the queries and the INPs are the keys and the values (Section~\ref{sec:dinomaly}).
+In this way, a normal region can be rebuilt accurately from the INPs, while an anomalous region can only be approximated by a mixture of normal prototypes, so its reconstruction differs from the encoder features and the anomaly stands out.
+The authors also remove the residual connection around the attention, which would add the input of the layer to its output and let the anomalous features bypass the INPs~\cite{luo2025inpformer}.
+
+\subsection{Soft Mining Loss}
+Inspired by the focal loss~\cite{lin2017focal} and by Dinomaly, the Soft Mining Loss $L_{sm}$ concentrates the training effort on the regions that are more difficult to reconstruct~\cite{luo2025inpformer}.
+As in Dinomaly, it is a cosine loss between the encoder and decoder features whose gradient is modified, but instead of multiplying the gradient of the easiest positions by a fixed value, it scales the gradient of every position continuously according to its difficulty~\cite{guo2025dinomaly, luo2025inpformer}.
+The difficulty of position $i$ is its cosine distance $d_i$ divided by the average distance $\bar{d}$ in the batch, and its gradient is multiplied by~\cite{luo2025inpformer}
+\begin{equation}
+	w_i = \left(\frac{d_i}{\bar{d}}\right)^{\gamma},
+\end{equation}
+where $\gamma$ is a hyperparameter set to 3~\cite{luo2025inpformer}.
+A position whose distance is twice the average thus has its gradient multiplied by 8, eight times the weight of a position at the average distance, while a position that is already reconstructed well receives much less.
+The total training loss is $L_{sm} + \lambda L_c$, with $\lambda = 0.2$~\cite{luo2025inpformer}.
+At test time, as in Dinomaly, the cosine distances between the encoder and decoder groups computed at every position form the anomaly map, and the image score is the mean of its top 1\% values~\cite{luo2025inpformer}.
+
+\subsection{Strengths and Limitations}
+On MVTec AD, VisA and Real-IAD, INP-Former matches or exceeds previous methods in the single-class, multi-class and few-shot settings, using the same hyperparameters for all three datasets~\cite{luo2025inpformer}.
+The largest margin over previous methods is in the few-shot setting, which the authors attribute to the fact that the INPs are taken from the test image itself, so the method does not need many normal images to build a stored set of prototypes.
+In the single-class setting, which is the one used in this work, its image-level AUROC is on par with that of Dinomaly: both obtain 99.7\% on MVTec AD, and each is slightly better on one of the other two datasets.
+Since every decoder token attends to only $M$ INPs instead of all the tokens, the attention of the decoder is much cheaper than standard self-attention, but the cost of the whole model remains close to that of Dinomaly, which uses the same ViT-Base encoder~\cite{luo2025inpformer}.
+
+The main limitation comes from the INPs themselves, since nothing at test time forces them to contain only normal information: the coherence loss is applied only during training, so the filtering of anomalies is learned and not guaranteed.
+The authors suggest that anomalous information can enter the INPs when too many INPs are used or when the weight of the coherence loss is too low~\cite{luo2025inpformer}.
+Moreover, the method relies on the observation that most anomalies are local~\cite{luo2025inpformer}, so a defect that covers a large part of the image may be extracted as one of the INPs and reconstructed well.
+The authors report a similar case for logical anomalies whose appearance is close to that of the background: an anomaly of the `misplaced' type in the Transistor category, where in their example the transistor is missing from the board, is completely missed, and they attribute this to the extractor taking the anomalous region for normal content and extracting it as INPs.
+In contrast, missing wires in a cable are detected, which they explain by the clear difference between the anomalous region and the background.
+Finally, as INP-Former uses the same frozen encoder and the same center crop as Dinomaly, it also shares some of the limitations discussed in Section~\ref{sec:dinomaly}~\cite{luo2025inpformer}.
+
+\section{ULSAD} \label{sec:ulsad}
+ULSAD, short for Unified framework for Logical and Structural Anomaly Detection, extends DFR~\cite{shi2021dfr} with a modified training loss for structural anomalies and an additional branch for logical anomalies~\cite{patra2024ulsad}.
+It is the only one of the four evaluated methods whose authors claim that it can handle both types of anomalies~\cite{patra2024ulsad}.
+Like DFR, it reconstructs the features of a frozen network pre-trained on ImageNet instead of the pixels~\cite{shi2021dfr, patra2024ulsad}, which in this case is the CNN Wide-ResNet50-2~\cite{zagoruyko2016wrn} and not a Vision Transformer as in Dinomaly and INP-Former~\cite{guo2025dinomaly, luo2025inpformer}.
+
+The method is composed of two branches~\cite{patra2024ulsad}.
+The local branch is a Feature Reconstruction Network (FRN) trained to reconstruct the features of normal images, and a patch whose features cannot be reconstructed reveals a structural anomaly.
+The global branch is an autoencoder that receives the whole image instead of its patch features and, through an attention-based loss, learns how the objects are arranged in normal images, which is needed to detect logical anomalies~\cite{patra2024ulsad}.
+
+As each branch produces its own anomaly map, their scores may lie in different ranges, so if the two maps were simply averaged, the one with the larger scores could dominate the final score and hide the anomalies detected by the other~\cite{patra2024ulsad}.
+To address this issue, each map is normalized separately before averaging, following EfficientAD~\cite{batzner2024efficientad, patra2024ulsad}.
+For each branch, the pixel scores of the anomaly maps of a validation set of normal images are pooled together to compute two quantiles, $q_{0.9}$ and $q_{0.995}$, i.e.\ the scores below which 90\% and 99.5\% of these normal pixels fall~\cite{patra2024ulsad}.
+The maps of every test image are then rescaled linearly so that scores below $q_{0.9}$, considered normal, become at most 0 and scores above $q_{0.995}$, considered highly anomalous, become at least 0.1.
+The final anomaly map is the average of the two normalized maps, and the image score is its maximum value~\cite{patra2024ulsad}.
+A schematic representation of this method can be seen in Figure~\ref{fig:ulsad}.
+
+\input{resources/figures/ulsad_figure.tex}
+
+\subsection{Local Branch} \label{subsec:ulsad_local}
+The local branch of ULSAD detects structural anomalies and is derived from DFR~\cite{shi2021dfr, patra2024ulsad}.
+As in DFR, a network is trained to reconstruct the features that a frozen pre-trained CNN extracts from normal images.
+Each position of a CNN feature map corresponds to a patch of the image whose size grows with the depth of the layer, so ULSAD combines the second and third layers of the Wide-ResNet50-2 to describe every patch at two scales~\cite{shi2021dfr, patra2024ulsad}.
+As the two layers have different resolutions, a Feature Aggregator (FA) upsamples the features of the third layer to the resolution of the second one and then concatenates them, obtaining the feature map $U$~\cite{patra2024ulsad}.
+
+The reconstruction is performed by the FRN, a convolutional encoder-decoder whose encoder compresses $U$ with three $3\times3$ convolutions, the first two with stride 2~\cite{patra2024ulsad}.
+\textcite{patra2024ulsad} assert that the resulting bottleneck prevents the network from reconstructing the features of anomalous images well.
+Unlike the autoencoder of DFR, which uses only $1\times1$ convolutions and therefore reconstructs every position independently~\cite{shi2021dfr}, the FRN also uses the neighboring positions.
+The last layer produces twice as many channels as $U$, split into two feature maps with the shape of $U$: $\tilde{U}'$, a reconstruction of $U$, and $\tilde{U}''$, trained to predict the output $\hat{U}$ of the global autoencoder (Section~\ref{subsec:ulsad_global})~\cite{patra2024ulsad}.
+Using one network for both avoids training a second FRN~\cite{patra2024ulsad}.
+
+DFR trains its autoencoder by minimizing only the $\ell_2$ distance between the original and the reconstructed features~\cite{shi2021dfr}.
+ULSAD adds a cosine distance, which compares the direction of the features regardless of their magnitude, since according to the authors the $\ell_2$ distance is less effective in high-dimensional spaces~\cite{patra2024ulsad}.
+This combined distance between $\tilde{U}'$ and $U$ is computed at every position: its average over all positions is the local loss $L_{pl}$ used for training, while at test time the values themselves form the local anomaly map $M^l$~\cite{patra2024ulsad}.
+
+\subsection{Global Branch} \label{subsec:ulsad_global}
+Because the global branch is designed for logical anomalies, in which every patch can look normal and only the arrangement of the objects is anomalous, it has to process the whole image rather than patch by patch~\cite{patra2024ulsad}.
+It is based on an autoencoder that receives the image $X$ and compresses it with a stack of strided convolutions into a small latent code, from which the decoder does not rebuild the image but generates a feature map $\hat{U}$ with the same shape as $U$~\cite{patra2024ulsad}.
+Every position of $\hat{U}$ depends on this code alone, so the autoencoder can be expected to reproduce well only what it learned from the normal training images.
+
+The autoencoder is trained with an attention-based consistency loss $L_{pg}$, which is the main novelty of this branch~\cite{patra2024ulsad}.
+Its target $A$ is a self-attention computed on $U$ without learned weights, in which each patch feature is replaced by an average of all the patch features of the image, each weighted by its similarity to the patch, so that objects of the same kind are grouped together.
+The prediction $\hat{A}$ is computed in the same way, but with the features of $\hat{U}$ as queries and those of $U$ as keys and values.
+$L_{pg}$ is the $\ell_2$ and cosine distance between $A$ and $\hat{A}$ averaged over all positions, and it is intended to make the autoencoder capture the arrangement of the objects in normal images~\cite{patra2024ulsad}.
+
+Autoencoders tend to reproduce fine details poorly, so $\hat{U}$ is inaccurate on edges and textures even for normal images, which makes the global branch prone to false positives there~\cite{patra2024ulsad}.
+ULSAD therefore trains $\tilde{U}''$, which the FRN computes from the features $U$ of the actual image, to predict $\hat{U}$ with a loss $L_{lg}$ that is the average over all positions of the same $\ell_2$ and cosine distance.
+At test time this distance computed at every position forms the global anomaly map $M^g$~\cite{patra2024ulsad}.
+On normal images the flaws of the autoencoder, such as blur, are consistent, so $\tilde{U}''$ learns to reproduce them and the two outputs agree~\cite{batzner2024efficientad}.
+On an image with a logical anomaly, the autoencoder is unlikely to encode correctly an arrangement it has never seen, so $\hat{U}$ contains errors that do not occur in the training set and that $\tilde{U}''$ has not learned to reproduce, which makes the two outputs differ~\cite{batzner2024efficientad}. 
+The FRN and the autoencoder are trained together by minimizing $L_{pl} + L_{pg} + L_{lg}$, and the attention maps are needed only during training~\cite{patra2024ulsad}.
+
+\subsection{Strengths and Limitations} \label{subsec:ulsad_strengths_limitations}
+ULSAD's main strength is that a single method can handle both types of anomalies.
+The reported results support this: on MVTec LOCO it obtains the highest mean image-level AUROC among the methods it is compared with, 84.1\%, while the best of the other methods, PatchCore, reaches 81.49\% on it~\cite{patra2024ulsad}.
+On the logical anomalies of MVTec LOCO alone the gap is larger, with 84.0\% against 78.44\% for PatchCore.
+Apart from logical anomalies it also performs well on the structural ones, as on the structural anomalies of MVTec LOCO it stays slightly below the best method, PatchCore, at 85.25\% vs 86.73\%~\cite{patra2024ulsad}.
+
+Despite this, the authors acknowledge that the best compared methods localize structural anomalies slightly better, and in their tables the AUPRO of ULSAD on BTAD, MVTec AD and VisA is 1.5 to 6.1 points below that of Reverse Distillation, which has the highest AUPRO of all compared methods on these three datasets~\cite{patra2024ulsad}.
+Moreover, some of the baselines in the paper score much lower than in their own papers: DRAEM, for instance, obtains an image-level AUROC of 75.3\% on MVTec AD~\cite{patra2024ulsad}, against the 98.0\% reported by its authors~\cite{zavrtanik2021draem}.
+Consequently, the margins of ULSAD over these methods should be read with care.

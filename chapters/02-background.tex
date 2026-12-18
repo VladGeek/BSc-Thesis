@@ -1,0 +1,236 @@
+\chapter{Background and Related Work} \label{chap:background_and_related_work}
+
+\section{Problem Setting}
+
+In unsupervised AD, a model is trained only on normal images, without any anomalous examples or annotations, and it is tested on a set that contains both normal and anomalous images~\cite{bergmann2019cvpr,liu2024survey}.
+
+\subsection{Types of Anomalies} \label{subsec:anomaly_types}
+In industrial AD, anomalies are commonly divided into two types: structural and logical~\cite{bergmann2022logical, patra2024ulsad}. 
+Structural anomalies are local defects that never appear in the normal images, such as a scratch or a dent~\cite{bergmann2022logical, bao2023miad}.
+Logical anomalies, on the other hand, do not show any visible damage. They occur when an image violates a constraint that holds in all normal images, for example when an object is missing or misplaced~\cite{bergmann2022logical, patra2024ulsad}.
+
+Each type requires a different detection mechanism. A structural anomaly can be found by examining each image region separately and comparing it with the normal appearance learned during training, which is what methods based on local patch features do~\cite{bergmann2022logical,patra2024ulsad}.
+For a logical anomaly this is not enough, since every region of the image may look normal when taken alone~\cite{patra2024ulsad}.
+Detecting it requires a view of the whole image and of how distant regions relate to each other~\cite{bergmann2022logical,patra2024ulsad}.
+
+In practice, methods have been biased towards one of the two types~\cite{bergmann2022logical}, and recent results show that this is still the case.
+DRAEM is better suited to structural anomalies, because its synthetic training anomalies imitate surface defects, while logical anomalies are hard to generate with simple augmentations~\cite{bao2023miad}.
+Dinomaly and INP-Former show the same weakness~\cite{zhang2026logico, luo2025inpformer}. On MVTec LOCO~\cite{bergmann2022logical}, which contains both types of anomalies, Dinomaly trained in the multi-class setting reaches an image-level AUROC of 92.6\% on structural anomalies against 74.4\% on logical ones, and Dinomaly2 leaves a similar gap~\cite{guo2026dinomaly2}.
+The authors of Dinomaly2 acknowledge that logical anomalies continue to be challenging in the unsupervised setting~\cite{guo2026dinomaly2}, while those of INP-Former report that their method can miss logical anomalies that look like the background~\cite{luo2025inpformer}.
+According to \textcite{zhang2026logico}, the trade-off also holds in the opposite direction: the global branch of recent methods built for logical anomalies lacks fine-grained information, so they often miss subtle structural defects.
+Of the methods evaluated in this work, only ULSAD is designed for both types, with a local branch for structural anomalies and a global one for logical ones~\cite{patra2024ulsad}.
+
+\subsection{Evaluation Levels} \label{subsec:evaluation_levels}
+AD methods are generally evaluated at two levels.
+At the \emph{image level}, the model has to decide whether a whole image contains an anomaly, while at the \emph{pixel level} it has to locate the anomaly inside the image~\cite{bergmann2021mvtecijcv}.
+The first tells whether an image should be flagged as anomalous, the second where the defect lies.
+Most methods produce an anomaly map, which gives every pixel a score of how anomalous it looks, and derive the image score from it.
+MIAD, for example, takes the maximum value of the map~\cite{bao2023miad}, while Dinomaly and INP-Former take the mean of the top 1\% of its values~\cite{guo2025dinomaly,luo2025inpformer}.
+
+Pixel-level evaluation requires ground truth masks, which mark the pixels that are truly anomalous, so a dataset labeled only at image level, such as InsPLAD-fault~\cite{vieiraesilva2023insplad}, allows image-level evaluation alone.
+
+\subsubsection{Image-Level Metrics}
+The most common image-level metric is the area under the receiver operating characteristic curve (AUROC)~\cite{zavrtanik2021draem,bao2023miad}.
+The ROC curve is obtained by sweeping a threshold over the image scores and plotting the true positive rate (TPR) against the false positive rate (FPR).
+Its area equals the probability that a randomly chosen anomalous image gets a higher score than a randomly chosen normal one~\cite{hanley1982auc}, so 1 means a perfect separation and 0.5 a random one.
+AUROC does not require a threshold, but it gives the same weight to every part of the curve, including the region with a high FPR.
+A low FPR is fundamental in industry, as every false alarm has to be checked manually, which adds cost~\cite{bao2023miad}.
+Therefore, MIAD uses an additional metric, called recall at 1\% FPR (Recall@1\%FPR), which gives the percentage of anomalous images caught while wrongly flagging only 1\% of the normal test images.
+
+Precision is the share of flagged images that are truly anomalous, and recall is the share of anomalous images that get flagged~\cite{zou2022visa}.
+The two move in opposite directions as the threshold changes: a lower threshold flags more images, which raises recall but lowers precision.
+The area under the precision-recall curve is called AU-PR~\cite{zou2022visa}, and it is usually computed as the average precision (AP).
+To obtain it, the images are sorted from the highest to the lowest score, and each time an anomalous image is reached the precision computed over all the images ranked up to that point is recorded.
+AP is the mean of these values, so it is high only when the anomalous images sit at the top of the ranking, with few normal images before them.
+Precision and recall can also be combined in the F1 score, their harmonic mean, which is high only when both are~\cite{zou2022visa}.
+F1 depends on the threshold, and F1-max is its value at the best one~\cite{zou2022visa}.
+Since this threshold is chosen using the test labels, F1-max is the best case a method could reach, not how a deployed system would perform.
+
+\subsubsection{Pixel-Level Metrics}
+The simplest pixel-level metric is the pixel AUROC.
+It applies the same ROC analysis as at image level, but the samples are the pixels.
+Every pixel of every test image has a score, taken from the anomaly map, and a label, taken from the ground truth mask.
+For a given threshold, the pixels with a score above it are predicted as anomalous.
+The TPR is the fraction of the truly anomalous pixels that are above the threshold, and the FPR is the fraction of the normal pixels that are above it, both counted over all the pixels of the test set~\cite{bergmann2021mvtecijcv}.
+Varying the threshold gives the ROC curve, and the pixel AUROC is its area.
+
+This metric has two weaknesses on industrial images.
+First, anomalous pixels are usually very few, 2.7\% of the test pixels in MVTec AD~\cite{bergmann2021mvtecijcv} and between 0.04\% and 0.7\% in MIAD~\cite{bao2023miad}.
+The FPR is computed over the many normal pixels, so it stays low even when a map wrongly marks a large number of them~\cite{zavrtanik2021draem}.
+Second, every pixel counts the same, which biases the metric towards large defects: detecting a single large defect can make up for missing several small ones~\cite{bergmann2021mvtecijcv}.
+
+The first weakness can be addressed with the pixel-level AP.
+Here precision is the share of the pixels marked as anomalous that are truly anomalous, so every false positive is weighted against the correct detections and not against the whole set of normal pixels~\cite{zavrtanik2021draem}.
+
+The second weakness is addressed by the per-region overlap (PRO), which evaluates each defect separately~\cite{bergmann2021mvtecijcv}.
+For each individual defect region in the ground truth mask, PRO measures the fraction of its pixels that the method marks as anomalous, and then averages this value over all regions of the test set, so every defect has the same weight regardless of its size.
+For example, if an image has a large defect of 1,000 pixels and a small one of 10 pixels, and a method finds only the large one, 99\% of the anomalous pixels are detected, but the PRO is only 50\%.
+The PRO is computed for many thresholds and plotted against the pixel FPR.
+The area under this curve (AUPRO) is normally taken only up to an FPR of 30\%, because at higher FPRs the predicted anomalous regions become far too large to be useful, and it is normalized so that its maximum is 1~\cite{bergmann2021mvtecijcv}.
+MIAD adopts this metric at this limit and drops pixel AUROC, since the authors claim it does not reflect the differences between methods when defects are so small~\cite{bao2023miad}, while MVTec AD 2 lowers the limit to 5\% to penalize false positives more strongly~\cite{heckler2026mvtec2}.
+
+\subsection{Training Settings}
+The two main training protocols differ in how many categories a single model has to cover.
+In the \emph{single-class} or \emph{class-separated} protocol, a separate model is trained on the normal images of each category~\cite{you2022uniad, guo2025dinomaly, luo2025inpformer}.
+In the \emph{multi-class} or \emph{unified} protocol, proposed by \textcite{you2022uniad} together with UniAD, one model is trained on several categories and is not told the category of an image at training or test time. 
+
+Single-class models have generally performed as well as or better than multi-class ones, since each model only has to learn the normal appearance of a single category~\cite{you2022uniad}. 
+Until recently, the best multi-class methods remained clearly behind the best single-class ones~\cite{guo2025dinomaly}.
+Dinomaly narrowed this gap, with a multi-class model comparable to the best class-separated methods on MVTec AD, VisA and Real-IAD~\cite{guo2025dinomaly}, while Dinomaly2 reports that its unified model now exceeds them~\cite{guo2026dinomaly2}.
+
+The advantages of the unified protocol are mainly practical.
+Only one model has to be stored and maintained, which matters as the number of categories grows~\cite{guo2025dinomaly, guo2026dinomaly2}, and since the category of a test image is not needed, there is no need to choose among several models at test time.
+For reconstruction-based methods in particular, learning several normal distributions at once makes the identical shortcut more likely.
+In this failure, also called identity mapping, the model learns to copy its input and reconstructs anomalous regions as accurately as normal ones~\cite{you2022uniad,guo2025dinomaly}.
+This problem is discussed further in Section~\ref{sec:taxonomy}.
+
+A second distinction concerns how many normal images of the target category a model has access to.
+In the \emph{full-shot} setting, the model is trained on all the normal training images of the category.
+\emph{Few-shot} methods, by contrast, receive only a handful of them, usually between one and eight~\cite{xie2024imiad, jeong2023winclip}, while \emph{zero-shot} methods see no image of the category before testing, although the model may have been trained on other datasets~\cite{zhou2024anomalyclip}.
+These two settings are useful when normal data are scarce, for example when a new product has just entered production~\cite{xie2024imiad,zhou2024anomalyclip}.
+
+\section{Datasets}
+Following MIAD, unsupervised AD datasets can be divided into two groups, depending on whether they target manufacturing inspection or maintenance inspection~\cite{bao2023miad}.
+As discussed in Chapter~\ref{chap:introduction}, the two differ mainly in how the images are acquired.
+Manufacturing inspection usually relies on a fixed setup, where the position of the object, the illumination and the camera are chosen for the task~\cite{bergmann2022logical}, while maintenance inspection is usually conducted outdoors, where viewpoints, backgrounds and the surface of the objects can change considerably from one image to another~\cite{bao2023miad}.
+
+\subsection{Manufacturing Inspection Datasets}
+MVTec AD is the most widely used benchmark in the field~\cite{guo2026dinomaly2}.
+The dataset has 5,354 high-resolution images of five texture and ten object categories, with more than 70 defect types, for example scratches, dents and contaminations~\cite{bergmann2021mvtecijcv}.
+All images were taken under highly controlled illumination, and some objects are approximately aligned across images, while others appear at random rotations.
+VisA was built to include characteristics missing from previous datasets, such as objects with complex structure like printed circuit boards and several instances of the same object at different positions in one image~\cite{zou2022visa}.
+It contains 10,821 images of 12 objects from three domains, 9,621 normal and 1,200 anomalous, with up to nine anomaly types per object~\cite{zou2022visa}.
+MVTec LOCO was designed to cover structural and logical anomalies evenly, as previous datasets mostly contained structural ones (Section~\ref{subsec:anomaly_types})~\cite{bergmann2022logical}.
+Its 3,644 images of five categories are acquired with a setup meant to resemble real machine vision applications~\cite{bergmann2022logical}.
+
+Real-IAD increases the scale, with 150,000 images of 30 objects~\cite{wang2024realiad}.
+Each object is captured by five cameras, one from above and four from around 45 degrees, since a single view cannot show every defect~\cite{wang2024realiad}.
+The viewpoints therefore vary, but they are the same five for every object, so the setup remains controlled.
+MVTec AD 2 was introduced because results on the earlier benchmarks had saturated~\cite{heckler2026mvtec2}.
+It comprises more than 8,000 images of eight scenarios, among them transparent objects, objects that overlap, objects whose normal appearance varies widely, and very small defects.
+Each scene is captured under at least four lighting conditions, which makes it possible to test robustness to illumination changes.
+The best method reaches an AUPRO of only 58.7\% up to 30\% FPR~\cite{heckler2026mvtec2}.
+
+\subsection{Maintenance Inspection Datasets} \label{subsec:maintenance_datasets}
+MIAD was introduced because the existing datasets target manufacturing inspection and do not consider maintenance inspection~\cite{bao2023miad}.
+In total, it has 105,000 images from seven outdoor scenarios inspired by real maintenance tasks: Electrical Insulator, Metal Welding, Photovoltaic Module, Wind Turbine, Catenary Dropper, Nut and Bolt and Witness Mark.
+Each scenario has 10,000 normal training images and a test set of 2,500 normal and 2,500 anomalous images.
+Four of these scenarios contain surface anomalies and three contain logical ones.
+All the images are rendered with BlenderProc, using a modified pipeline that randomizes the viewpoint, the background and the surface of the object depending on the scenario, for example by adding dust~\cite{bao2023miad}.
+
+Since MIAD is synthetic, InsPLAD offers a complement with real images.
+It contains 10,607 images taken by UAVs during real power line inspection, covering 17 types of assets seen under varying conditions, angles and distances~\cite{vieiraesilva2023insplad}.
+Its AD subset, InsPLAD-fault, is made of crops of the five assets on which defects were observed, with 402 defective samples in total.
+The defects are rust on four of the assets, missing caps on the Glass Insulator and bird's nests on the Vari-grip~\cite{vieiraesilva2023insplad}.
+
+A related real-world dataset is AeBAD, built for the inspection of aero-engine blades, whose defects can reduce the efficiency of the engine or lead to its failure~\cite{zhang2023aebad}.
+While previous datasets mainly vary the categories of objects and defects, AeBAD varies the domain within a single category, the blade.
+It is made of images of single blades (AeBAD-S) and of videos of blades mounted on the engine (AeBAD-V), with four defect types: breakdown, ablation, fracture and groove~\cite{zhang2023aebad}.
+Its distinctive features are that the blades are neither aligned nor at the same scale, and that the normal samples of the test set follow a different distribution than the training ones, mainly because of changes in illumination and viewpoint.
+This reflects real inspections, where the view and the illumination of the images captured through a borehole depend on the position of the borehole.
+The authors show that this shift is a problem for existing methods, as on the shifted test sets methods such as PatchCore and Reverse Distillation flag normal regions as anomalous.
+
+Most of the datasets above consist of 2D color images, which are the main data source in industrial applications~\cite{lin2025survey}.
+3D data, such as depth maps and point clouds, are used to identify structural defects~\cite{li2025survey}.
+They provide additional spatial information, and methods that only use them are more accurate on cracks, holes and misalignments~\cite{lin2025survey}.
+However, 3D data are less useful on stains and rust spots, which have no distinct structure, so they are often combined with RGB images.
+MVTec 3D-AD was the first dataset for unsupervised AD in 3D~\cite{bergmann2022mvtec3d}.
+It has 4,147 scans of ten object categories, recorded by an industrial structured-light sensor that also provides an RGB value for each point~\cite{bergmann2022mvtec3d}.
+Real3D-AD~\cite{liu2023real3dad} has 1,254 samples of 12 object categories, scanned with a high-resolution 3D scanner, offering high precision and covering each training object from all views, so that no blind spots remain.
+A more recent one is Real-IAD D\textsuperscript{3}~\cite{zhu2025realiad3}, which pairs RGB images with point clouds and photometric stereo data for 20 object categories.
+This work relies only on RGB images, so 3D datasets are not used.
+
+\section{Taxonomy of Unsupervised Methods} \label{sec:taxonomy}
+Unsupervised AD methods can be classified according to many different criteria.
+\textcite{li2025survey} organize them by learning strategy and methodological implementation, \textcite{lin2025survey} by input type (RGB, 3D, multimodal), architecture and learning method, while MIAD separates the methods into four classes: reconstruction-, representation-, normalizing flow-, and data augmentation-based~\cite{bao2023miad}.
+This work follows the division into reconstruction-based and feature embedding-based methods, which is the main one used by \textcite{liu2024survey} for unsupervised AD and also supported by \textcite{li2025survey} and \textcite{lin2025survey}, the latter adding a third group of large model-based approaches that is not considered here.
+The two groups differ in how the anomaly score is computed. 
+In reconstruction-based methods, the score comes from the difference between an input and its reconstruction, produced by a network trained on normal data~\cite{liu2024survey, lin2025survey}. 
+In feature embedding-based methods, the score is instead based on the features of a test image, usually extracted by a pre-trained network, which are compared with a stored set of normal features, with a distribution fitted to them, with a boundary around them or with the features that a student network produces for the same image~\cite{liu2024survey,lin2025survey}.
+
+\subsection{Reconstruction-Based Methods}
+Reconstruction-based methods rely on the idea of training a model to reconstruct its input and then measuring the distance between the input and its reconstruction to decide whether it is anomalous~\cite{liu2024survey,lin2025survey}.
+Since training is performed only on normal images, it is assumed that the model cannot reconstruct anomalous regions accurately, and that a larger reconstruction error corresponds to a higher anomaly score~\cite{shi2021dfr,gong2019mem,lin2025survey}.
+In practice, this is not always the case: a model trained only on normal data can still reconstruct anomalies well, and some anomalous samples then yield a normal level of reconstruction error~\cite{zong2018deep, gong2019mem, zavrtanik2021riad}. 
+In the extreme case, the model reduces to an identity mapping, copying whatever it is given rather than modeling the appearance of normal data~\cite{patra2024ulsad,guo2025dinomaly}.
+This weakness has driven many authors to introduce new mechanisms explicitly designed to prevent it~\cite{gong2019mem,zavrtanik2021riad,guo2025dinomaly}.
+
+Reconstruction-based methods are commonly grouped by the architecture of the reconstruction network: autoencoders (AE), including variational autoencoders (VAE), generative adversarial networks (GAN), transformers and diffusion models~\cite{liu2024survey,lin2025survey}.
+Among these, the AE is the most widely used one~\cite{liu2024survey,lin2025survey}.
+The reconstruction can be performed on the image or on features~\cite{liu2024survey}.
+Many of these models are trained from scratch on images~\cite{liu2024survey}, whereas feature reconstruction, as in DFR, takes the features computed by a pre-trained network, trains an autoencoder to reconstruct them, and compares the original features with the reconstructed ones~\cite{shi2021dfr,lin2025survey}.
+Other examples are ULSAD, which builds on DFR~\cite{patra2024ulsad}, and Dinomaly and INP-Former, which reconstruct features extracted by a pre-trained Vision Transformer~\cite{guo2025dinomaly,luo2025inpformer}.
+
+\subsection{Feature Embedding-Based Methods}
+Feature embedding-based methods usually rely on a backbone pre-trained on large image collections, which maps every image into a feature space where anomalies are then detected~\cite{lin2025survey,li2025survey}. 
+This makes them more dependent on pre-trained models than most reconstruction-based ones~\cite{liu2024survey}.
+The features of anomalous regions, which never appear during training, differ from what the model has learned, and this difference is turned into the anomaly score~\cite{liu2024survey}.
+Both \textcite{liu2024survey} and \textcite{lin2025survey} divide the group into four architectures: teacher-student, one-class classification, distribution map and memory bank, to which \textcite{li2025survey} add CLIP-based methods and anomaly clustering.
+
+In the teacher-student architecture, a student network learns to reproduce the features that a fixed pre-trained teacher extracts from normal images, and at test time the anomaly map comes from the discrepancy between the outputs of the two networks~\cite{bergmann2020students, liu2024survey}.
+One-class classification learns a boundary, such as a hypersphere, that encloses the normal features, and decides whether a test sample is anomalous from its position relative to it~\cite{liu2024survey}.
+As no real anomalies are available for training, some variants create artificial ones, as CutPaste does by cutting out a small patch of a normal image and inserting it again at a random position~\cite{li2021cutpaste,lin2025survey}.
+Distribution map methods transform the normal image features into a chosen distribution and score test features by how much they deviate from it~\cite{liu2024survey}.
+The most common technique in this type is normalizing flows, which \textcite{rudolph2021differnet} introduced to industrial AD~\cite{liu2024survey}.
+A flow turns the feature distribution into a Gaussian one through invertible transformations, so that the likelihood of a sample can be computed, and a low likelihood signals an anomaly~\cite{liu2024survey,lin2025survey}.
+In memory bank approaches, the normal training features are stored and each test image is compared against them, so that its distance from this stored set gives the anomaly score~\cite{liu2024survey, lin2025survey}. 
+A representative example is PatchCore, which keeps a subsample of the normal patch features and scores each test patch by its distance to the closest one~\cite{roth2022patchcore}.
+
+The line between the two groups is not always sharp. 
+Feature reconstruction methods, like DFR, use a pre-trained network as feature embedding-based methods do, but compute the score from a reconstruction error~\cite{shi2021dfr}.
+All three surveys place DFR among the reconstruction-based ones~\cite{liu2024survey,lin2025survey,li2025survey}. 
+MIAD places DRAEM in the data augmentation class, whose core idea is to simulate anomalies~\cite{bao2023miad}, whereas the surveys count it as reconstruction-based~\cite{liu2024survey,lin2025survey,li2025survey}, as it combines a reconstruction sub-network with a discriminative one~\cite{zavrtanik2021draem}.
+In this work, a method is called reconstruction-based when its anomaly score is derived from the difference between an input and its reconstruction.
+By this criterion, the four methods evaluated in this work, described in Chapter~\ref{chap:methods}, are reconstruction-based.
+
+\section{Prior Evaluations on MIAD and InsPLAD-Fault} \label{sec:prior_evals}
+This section reviews how MIAD and InsPLAD-fault have been used so far, to identify which methods, training settings and metrics have not yet been covered and how far the published results can be compared.
+
+\subsection{MIAD}
+The MIAD paper introduced the dataset together with a benchmark of six unsupervised methods published between 2019 and 2022: Reverse Distillation (RD), PatchCore, FastFlow, DRAEM, an L2 autoencoder and UniAD~\cite{bao2023miad}.
+All of them except UniAD were trained with a separate model for each category, and PatchCore was trained on a random subset of 2,000 training images per category because of GPU memory limits.
+The image score is the maximum of the anomaly map, and results are reported per category with image-level AUROC, Recall@1\%FPR and AUPRO up to 30\% FPR.
+No method performed consistently well on both types of anomalies.
+The authors find DRAEM better suited to surface anomalies and RD to logical ones, and relate the weaker results of DRAEM on the latter to its synthetic anomalies, which cannot reproduce logical defects accurately~\cite{bao2023miad}.
+
+Later evaluations follow this protocol only in part.
+Dinomaly2~\cite{guo2026dinomaly2} and the method of \textcite{e2026foreground} are trained in the multi-class setting.
+Dinomaly2 covers all seven categories but reports only category averages of image-level AUROC, pixel-level AUROC and AUPRO~\cite{guo2026dinomaly2}, while \textcite{e2026foreground} keep two categories, Wind Turbine and Catenary Dropper, and measure image-level AUROC, AP and F1-max for each.
+\textcite{nguyen2024variationalautoencoder} compare three variational autoencoders on the four surface categories only, with one AUROC per category.
+\textcite{miyamoto2025aaad} train a separate model for each of the seven categories and give per-category image- and pixel-level AUROC for PatchCore, RD, DRAEM and AAAD, their own extension of PatchCore.
+Unlike the other methods, AAAD also needs 50 images per category in which the inspected object is partially annotated at pixel level, as well as an external set of background images.
+\textcite{wu2026bagclip} instead test their zero-shot method BAG-CLIP on MIAD and compare it with nine zero-shot baselines, among them INP-Former, and with PaDiM and PatchCore in a four-shot setting.
+They report one value per metric for the whole dataset, namely image-level AUROC, F1-max and AP, and the same three at pixel level together with AUPRO.
+
+Results are also difficult to compare across papers.
+\textcite{heckler2026mvtec2} point out that inconsistent evaluation settings hinder the comparison of AD methods, and that even well-defined metrics are not always computed in the same way.
+On MIAD, the same method can obtain very different results in two papers.
+DRAEM, for instance, reaches an image-level AUROC of 81\% on Electrical Insulator in the original benchmark~\cite{bao2023miad} but 93.9\% in the re-run of \textcite{miyamoto2025aaad}, even though its mean over the seven categories is almost the same in both papers (85\% and 85.7\%).
+Papers also differ in how the image score is derived from the anomaly map.
+MIAD takes the maximum of the map~\cite{bao2023miad}, while Dinomaly2~\cite{guo2026dinomaly2} and \textcite{e2026foreground} take the mean of its highest 1\% of values.
+Overall, among the works reviewed here, Dinomaly has been evaluated on MIAD only by \textcite{e2026foreground}, in the multi-class setting and on two categories, and its successor Dinomaly2 covers all seven categories but again only in the multi-class setting.
+INP-Former appears on MIAD only as one of the zero-shot baselines of \textcite{wu2026bagclip}, with a single score per metric for the whole dataset, while ULSAD has not been evaluated on MIAD at all.
+Dinomaly, INP-Former and ULSAD have therefore never been trained with a separate model for each MIAD category, and Recall@1\%FPR has not been reported since the original benchmark.
+
+\subsection{InsPLAD-Fault}
+InsPLAD-fault is the subset of InsPLAD built for the detection of faulty power line assets, and it is provided in two versions, one for supervised fault classification and one for unsupervised anomaly detection~\cite{vieiraesilva2023insplad}.
+As this work focuses on unsupervised AD, only the second version is discussed.
+The dataset paper includes a benchmark of four unsupervised methods: an L2 autoencoder, OGNet, and the normalizing flow methods DifferNet and CS-Flow~\cite{vieiraesilva2023insplad}.
+A separate model was trained for each of the five assets, and the image-level AUROC of each asset is reported for the checkpoint that obtained the best evaluation during training.
+Since the official split consists only of a training and a test set~\cite{vieiraesilva2023insplad}, these checkpoints were most likely selected on the test images.
+
+Subsequent work mostly extends this line.
+\textcite{vieiraesilva2024attention}, whose authors include the first author of the dataset paper, add attention modules to the feature extractor of DifferNet and compare the resulting AttentDifferNet with FastFlow, Reverse Distillation++ (RD++), CS-Flow, CFLOW-AD and PatchCore, with AttentDifferNet reaching the highest mean AUROC, 94.3\%.
+\textcite{wei2025ipmml} propose a further detector based on normalizing flows and report a mean AUROC of 94.7\%.
+\textcite{e2026foreground} are the only ones we found to train recent reconstruction-based methods on InsPLAD-fault.
+They train UniAD, ReContrast, ViTAD, Dinomaly and their own extension of Dinomaly in the multi-class setting on all five assets, and give image-level AUROC, AP and F1-max.
+Among the existing methods, Dinomaly obtains the highest mean AUROC, 89.7\%, which their method raises to 92.2\% by focusing the reconstruction on the inspected object, separated from the background with the help of pseudo-masks from a segmentation foundation model~\cite{e2026foreground}.
+INP-Former appears on InsPLAD only in the work of \textcite{wu2026bagclip}, as one of the zero-shot baselines of BAG-CLIP, which is trained on MVTec AD and VisA and then tested on InsPLAD. The paper does not state which subset is used, nor the source of the pixel-level annotations it evaluates against.
+
+As on MIAD, the published results are challenging to compare.
+The values of the original benchmark come from the best checkpoint, so they most likely reflect a selection on the test set.
+The authors of MVTec AD 2 consider this kind of tuning on test data a misuse of the test set, because it contradicts the premise of unsupervised AD that the defects to expect are not known in advance~\cite{heckler2026mvtec2}.
+In addition, the reported metrics are either independent of the threshold, like AUROC and AP, or computed at the best threshold found with the test labels, like F1-max, so none of them shows how a method behaves at a threshold fixed in advance.
+In summary, in the works reviewed here, DRAEM and ULSAD have not been evaluated on InsPLAD-fault, Dinomaly only in the multi-class setting, and INP-Former only as a zero-shot baseline, with an unspecified subset~\cite{wu2026bagclip}.
+The only methods with a reconstruction network trained separately for each asset are the autoencoder and OGNet of the original benchmark, although OGNet is not reconstruction-based in the sense of Section~\ref{sec:taxonomy}, since its score comes from a discriminator. 
+No work reports recall at a low FPR.

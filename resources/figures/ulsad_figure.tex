@@ -1,0 +1,98 @@
+\begin{figure}[ht]
+	\centering
+	\resizebox{\textwidth}{!}{%
+	\begin{tikzpicture}[
+			font=\footnotesize,
+			>={Stealth[length=2.2mm]},
+			data/.style={draw, rounded corners=1pt, minimum width=0.85cm, minimum height=0.9cm, fill=gray!8, align=center},
+			op/.style={draw, rounded corners=3pt, align=center, fill=white, inner sep=3pt},
+			enc/.style={draw, trapezium, trapezium angle=70, shape border rotate=270, minimum height=0.42cm, minimum width=0.95cm, fill=blue!10, inner sep=1pt},
+			dec/.style={draw, trapezium, trapezium angle=70, shape border rotate=90, minimum height=0.42cm, minimum width=0.95cm, fill=blue!10, inner sep=1pt},
+			genc/.style={enc, fill=orange!15},
+			gdec/.style={dec, fill=orange!15},
+			net/.style={draw, rounded corners=3pt, align=center, fill=gray!15, inner sep=4pt},
+			loss/.style={draw, dashed, rounded corners=2pt, align=center, inner sep=2pt, fill=white},
+			num/.style={draw, circle, inner sep=0.6pt, font=\scriptsize\bfseries, fill=white},
+			flow/.style={->, thick},
+			sup/.style={->, dashed, gray!70!black}
+	]
+			\coordinate (ytop) at (0,1.25);
+			% ----- input and frozen feature extractor -----
+			\node[data] (x) at (-0.45,0) {input\\image\\$X$};
+			\node[net] (cnn) at (2.35,0) {frozen\\Wide-ResNet50-2\\[-1pt]{\scriptsize layers 2, 3 + FA}\\[-2pt]{\scriptsize + channel normalization}};
+			\draw[flow] (x) -- (cnn);
+			\node[data] (U) at (4.75,0) {$U$};
+			\draw[flow] (cnn) -- (U);
+
+			% ----- local branch: FRN (1) with two outputs -----
+			\node[enc] (fe) at (6.15,0) {};
+			\node[dec, right=0.0cm of fe] (fd) {};
+			\node[font=\footnotesize, align=center, below=0.05cm of $(fe.south)!0.5!(fd.south)$] (frnlab) {FRN};
+			\node[num] at ($(fd.north east)+(0.05,0.05)$) {1};
+			\draw[flow] (U) -- (fe);
+			\node[data] (Ut1) at (8.45,0) {$\tilde{U}'$};
+			\node[data] (Ut2) at (8.45,-1.55) {$\tilde{U}''$};
+			\coordinate (sp) at (7.55,0);
+			\draw[thick] (fd.east) -- (sp);
+			\fill (sp) circle (1.3pt);
+			\draw[flow] (sp) -- (Ut1);
+			\draw[flow] (sp) |- (Ut2);
+
+			% ----- local distance -> M^l -----
+			\node[op] (dl) at (10.35,0) {$\ell_2$ + cosine\\[-1pt]distance};
+			\draw[flow] (Ut1) -- (dl);
+			\draw[thick] (U.north) -- (U.north |- ytop);
+			\draw[thick] (U.north |- ytop) -- (dl.north |- ytop);
+			\draw[flow] (dl.north |- ytop) -- (dl.north);
+
+			% ----- global branch: autoencoder-like network (2) on the image -----
+			\node[genc] (ge) at (2.15,-2.9) {};
+			\node[gdec, right=0.0cm of ge] (gd) {};
+			\node[font=\footnotesize, align=center, below=0.05cm of $(ge.south)!0.5!(gd.south)$] {global\\autoencoder};
+			\node[num] at ($(gd.north east)+(0.05,0.05)$) {2};
+			\draw[flow] (x.south) |- (ge.west);
+			\node[data] (Uh) at (4.75,-2.9) {$\hat{U}$};
+			\draw[flow] (gd) -- (Uh);
+
+			% ----- attention consistency loss L_pg (training only) -----
+			\node[loss, draw=gray!70!black] (Lpg) at (4.75,-1.45) {$L_{pg}(\hat{A}, A)$\\[-1pt]{\scriptsize attention}\\[-2pt]{\scriptsize (training only)}};
+			\node[num] at (Lpg.north east) {3};
+			\draw[sup] (U.south) -- (Lpg.north);
+			\draw[sup] (Uh.north) -- (Lpg.south);
+
+			% ----- global distance -> M^g -----
+			\node[op] (dg) at (10.35,-1.55) {$\ell_2$ + cosine\\[-1pt]distance};
+			\draw[flow] (Ut2) -- (dg);
+			\draw[flow] (Uh.east) -| (dg.south);
+
+			% ----- training losses L_pl, L_lg: same distances, averaged over positions -----
+			\coordinate (dotl) at (11.85,0);
+			\coordinate (dotg) at (11.8,-1.55);
+			\node[loss, draw=gray!70!black] (Lpl) at (12.05,1.05) {$L_{pl}$\\[-2pt]{\scriptsize (training only)}};
+			\node[loss, draw=gray!70!black] (Llg) at (11.8,-2.7) {$L_{lg}$\\[-2pt]{\scriptsize (training only)}};
+			\node[num] at (Llg.north east) {4};
+			\draw[sup] (dotl) -- (dotl |- Lpl.south);
+			\draw[sup] (dotg) -- (dotg |- Llg.north);
+
+			% ----- test time: quantile normalization of M^l and M^g, mean, max -----
+			\node[op] (comb) at (14.0,-0.78) {quantile\\normalization\\+ mean};
+			\draw[flow] (dl.east) -| node[above, pos=0.2, font=\scriptsize] {$M^l$} ($(comb.north)+(-0.35,0)$);
+			\draw[flow] (dg.east) -| node[below, pos=0.2, font=\scriptsize] {$M^g$} ($(comb.south)+(-0.35,0)$);
+			\fill (dotl) circle (1.3pt);
+			\fill (dotg) circle (1.3pt);
+			\node[data, below=0.4cm of comb] (M) {anomaly\\map};
+			\draw[flow] ($(comb.south)+(0.35,0)$) -- ($(M.north)+(0.35,0)$);
+			\node[op, below=0.4cm of M] (mx) {max};
+			\draw[flow] (M) -- (mx);
+			\node[data, below=0.4cm of mx, minimum width=0.8cm, minimum height=0.8cm] (s) {$s$};
+			\draw[flow] (mx) -- (s);
+			\node[font=\scriptsize, right=0.05cm of s] {image score};
+
+			% ----- quantiles from normal validation images (once, after training) -----
+			\node[op, fill=gray!8] (val) at (14.6,1.75) {$q_{0.9}$, $q_{0.995}$ of $M^l$ and of $M^g$\\[-1pt]{\scriptsize on normal validation images}\\[-2pt]{\scriptsize (computed after training)}};
+			\draw[->] (val.south) -- (val.south |- comb.north);
+	\end{tikzpicture}%
+	}
+	\caption{Overview of ULSAD, adapted from \textcite{patra2024ulsad}. A frozen Wide-ResNet50-2 and the Feature Aggregator (FA) turn the image $X$ into the normalized patch features $U$. The FRN (1) outputs $\tilde{U}'$, a reconstruction of $U$, and $\tilde{U}''$, which learns the output $\hat{U}$ of the global autoencoder (2). The distances $U$--$\tilde{U}'$ and $\tilde{U}''$--$\hat{U}$ give the maps $M^l$ and $M^g$. At test time, the maps are rescaled with quantiles computed on normal validation images and averaged, and $s$ is the maximum. Dashed elements, including the attention loss $L_{pg}$ (3) and $L_{lg}$ (4), are used only during training.}
+	\label{fig:ulsad}
+\end{figure}

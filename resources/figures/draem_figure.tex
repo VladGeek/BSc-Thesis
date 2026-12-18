@@ -1,0 +1,67 @@
+\begin{figure}[ht]
+	\centering
+	\resizebox{\textwidth}{!}{%
+	\begin{tikzpicture}[
+			font=\footnotesize,
+			>={Stealth[length=2.2mm]},
+			data/.style={draw, rounded corners=1pt, minimum width=0.85cm, minimum height=0.9cm, fill=gray!8, align=center},
+			op/.style={draw, rounded corners=3pt, align=center, fill=white, inner sep=4pt},
+			enc/.style={draw, trapezium, trapezium angle=70, shape border rotate=270, minimum height=1.05cm, minimum width=0.45cm, fill=blue!10, inner sep=1pt},
+			dec/.style={draw, trapezium, trapezium angle=70, shape border rotate=90, minimum height=1.05cm, minimum width=0.45cm, fill=blue!10, inner sep=1pt},
+			net/.style={draw, rounded corners=3pt, minimum height=1.25cm, align=center, fill=orange!12, inner sep=4pt},
+			loss/.style={draw, dashed, rounded corners=2pt, align=center, inner sep=2pt, font=\footnotesize},
+			flow/.style={->, thick},
+			sup/.style={->, dashed, gray!70!black}
+	]
+			% ----- anomaly simulation (training only) -----
+			\node[data] (I) {$I$};
+			\node[data, above=0.4cm of I] (P) {\scriptsize Perlin\\[-2pt]\scriptsize noise};
+			\node[data, below=0.4cm of I] (A) {$A$\\[-3pt]{\scriptsize DTD}};
+			\node[op, right=0.45cm of I] (blend) {blend\\[-1pt]{\scriptsize $\beta \in [0.1,1]$}};
+			\node[data] (Ma) at (blend |- P) {$M_a$};
+			\draw[flow] (P) -- (Ma);
+			\draw[flow] (Ma) -- (blend);
+			\draw[flow] (I) -- (blend);
+			\draw[flow] (A.east) -| (blend.south);
+			\node[data, right=0.4cm of blend] (Ia) {$I_a$};
+			\draw[flow] (blend) -- (Ia);
+
+			\begin{scope}[on background layer]
+					\node[draw, dashed, gray, rounded corners=4pt, fit=(P)(A)(blend)(Ma), inner sep=5pt,
+								label={[gray, font=\footnotesize]above:anomaly simulation (training only)}] (simbox) {};
+			\end{scope}
+
+			% ----- reconstructive sub-network -----
+			\node[enc, right=0.4cm of Ia] (e) {};
+			\node[dec, right=0.0cm of e] (d) {};
+			\node[font=\footnotesize, align=center, below=0.05cm of $(e.south)!0.5!(d.south)$] (rlab) {reconstructive\\sub-network};
+			\node[data, right=0.4cm of d] (Ir) {$I_r$};
+			\draw[flow] (Ia) -- (e);
+			\draw[flow] (d) -- (Ir);
+
+			% ----- concatenation + discriminative sub-network -----
+			\node[op, right=0.3cm of Ir, inner sep=2pt] (cat) {\scriptsize concat};
+			\draw[flow] (Ir) -- (cat);
+			\draw[flow] (Ia.south) -- ++(0,-1.45) -| (cat.south);
+			\node[net, right=0.3cm of cat] (disc) {discriminative\\sub-network\\[-1pt]{\scriptsize U-Net-like}};
+			\draw[flow] (cat) -- (disc);
+			\node[data, right=0.3cm of disc] (Mo) {$M_o$};
+			\draw[flow] (disc) -- (Mo);
+
+			% ----- inference: image score -----
+			\node[op, below=0.7cm of Mo] (score) {mean filter\\+ max};
+			\node[data, left=0.55cm of score, minimum width=0.8cm, minimum height=0.8cm] (s) {$s$};
+			\draw[flow] (Mo) -- (score);
+			\draw[flow] (score) -- (s);
+			\node[font=\scriptsize, below=0.05cm of s] {image score};
+
+			% ----- training losses -----
+			\node[loss] (Lrec) at ($(e.north)!0.5!(d.north) + (0,1.3)$) {$L_{rec}(I, I_r)$\\{\scriptsize $\ell_2$ + SSIM}};
+			\draw[sup] (Ir.north) |- (Lrec.east);
+			\node[loss, above=0.95cm of Mo] (Lseg) {$L_{seg}(M_a, M_o)$\\{\scriptsize focal loss}};
+			\draw[sup] (Mo.north) -- (Lseg.south);
+	\end{tikzpicture}%
+	}
+	\caption{Overview of DRAEM, adapted from \textcite{zavrtanik2021draem}. During training, a mask $M_a$ obtained from Perlin noise is used to blend a texture image $A$ into a normal image $I$, giving the corrupted image $I_a$. The reconstructive sub-network learns to restore $I$ from $I_a$ ($L_{rec}$), and the discriminative sub-network learns to predict $M_a$ from $I_a$ and its reconstruction $I_r$ ($L_{seg}$). At test time, the test image takes the place of $I_a$, the output $M_o$ is the anomaly map, and the image score $s$ is the maximum of the mean-filtered map. Dashed arrows are used only during training.}
+	\label{fig:draem}
+\end{figure}

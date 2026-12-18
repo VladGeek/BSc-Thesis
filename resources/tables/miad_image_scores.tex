@@ -1,0 +1,42 @@
+\begin{table}[tbp]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\caption{Results of the evaluated methods on MIAD, applied to the classification of anomalous images. For each method, the image-level AUROC (top row) and Recall@1\%FPR (bottom row) are given. Surface scenarios are the first four, logical scenarios the last three. The highest value of each row is in bold.}
+\label{tab:miad_image_scores}
+\begin{tabular}{l cccc}
+\toprule
+\textbf{Scenarios} & \textbf{DRAEM} & \textbf{Dinomaly} & \textbf{INP-Former} & \textbf{ULSAD} \\
+\midrule
+Electrical & 0.80 & 0.93 & \textbf{0.95} & 0.52 \\
+Insulator & 0.01 & 0.55 & \textbf{0.62} & 0.01 \\
+\midrule
+Metal & 0.61 & \textbf{0.87} & 0.84 & 0.85 \\
+Welding & 0.00 & 0.01 & 0.07 & \textbf{0.19} \\
+\midrule
+Photovoltaic & \textbf{1.00} & 0.99 & 0.99 & 0.51 \\
+Module & \textbf{0.99} & 0.90 & 0.94 & 0.05 \\
+\midrule
+Wind & 0.86 & \textbf{0.97} & \textbf{0.97} & 0.85 \\
+Turbine & 0.43 & \textbf{0.92} & \textbf{0.92} & 0.10 \\
+\midrule
+Catenary & 0.96 & 0.98 & \textbf{0.99} & 0.92 \\
+Dropper & 0.56 & 0.74 & \textbf{0.76} & 0.48 \\
+\midrule
+Nut and & 0.69 & 0.72 & \textbf{0.81} & 0.54 \\
+Bolt & 0.05 & 0.04 & \textbf{0.15} & 0.00 \\
+\midrule
+Witness & \textbf{0.50} & 0.49 & 0.49 & 0.49 \\
+Mark & 0.01 & 0.01 & 0.01 & 0.01 \\
+\midrule
+Mean & 0.81 & \textbf{0.94} & \textbf{0.94} & 0.68 \\
+(surface) & 0.36 & 0.59 & \textbf{0.64} & 0.09 \\
+\addlinespace[3pt]
+Mean & 0.72 & 0.73 & \textbf{0.76} & 0.65 \\
+(logical) & 0.20 & 0.26 & \textbf{0.31} & 0.16 \\
+\addlinespace[3pt]
+Mean & 0.77 & 0.85 & \textbf{0.86} & 0.67 \\
+(all 7) & 0.29 & 0.45 & \textbf{0.50} & 0.12 \\
+\bottomrule
+\end{tabular}
+\end{table}

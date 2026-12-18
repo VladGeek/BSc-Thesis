@@ -1,0 +1,147 @@
+\chapter{Experiments} \label{chap:experiments}
+
+\section{Evaluation Protocol} \label{sec:eval_protocol}
+The metrics chosen for the evaluation of MIAD follow the ones used in its paper~\cite{bao2023miad}: image-level AUROC, Recall@1\%FPR and AUPRO up to a pixel-level FPR of 30\%.
+AUPRO is also computed up to an FPR of 5\%, the stricter limit adopted by MVTec AD 2~\cite{heckler2026mvtec2}.
+The meaning of the metrics and how they are computed are explained in Section~\ref{subsec:evaluation_levels}.
+
+The image score is computed in the same way for all the methods, by taking the maximum value of the anomaly map.
+This is also the rule used in the MIAD paper~\cite{bao2023miad} and in MVTec AD 2~\cite{heckler2026mvtec2}.
+All the image-level metrics are computed from this score.
+This is the main difference from the papers of the methods: Dinomaly and INP-Former, as described in Chapter~\ref{chap:methods}, take the mean of the highest 1\% of the values of the map~\cite{guo2025dinomaly,luo2025inpformer}, DRAEM takes the maximum only after smoothing the map with a mean filter~\cite{zavrtanik2021draem}, while ULSAD already uses the maximum of its map~\cite{patra2024ulsad}.
+The map itself is the one each method uses for its own pixel-level evaluation, so the Gaussian filter that the official code of Dinomaly and INP-Former applies to the map is kept, while the mean filter of DRAEM, which its authors apply only to obtain the image score, is not.
+Using one rule for all methods makes the image-level results depend only on the anomaly maps, and keeps them comparable with the MIAD benchmark, in which the image score of every method is defined as the maximum of its map~\cite{bao2023miad}.
+Since the rule alone can change the image-level results considerably, the results obtained with the original rule of each method are also reported in Chapter~\ref{chap:results}.
+
+In the evaluation on InsPLAD-fault, only image-level metrics are considered, as the dataset provides no ground truth masks~\cite{vieiraesilva2023insplad}.
+Its authors have started a separate project of pixel-level annotations~\cite{insplad-seg_dataset}, but it is not finished and does not cover all five assets, so it could not be used in this work.
+In addition to image-level AUROC and Recall@1\%FPR, Recall@5\%FPR is also included, as the test sets are much smaller than in MIAD and at 1\% FPR the threshold is decided by only a handful of normal images.
+On MIAD, 1\% of the 2,500 normal test images of a category still allows 25 false positives, while on Vari-grip only one of the 114 normal test images may lie above the threshold.
+In that case, a single normal image with an unusually high score can lower the recall considerably, while at 5\% FPR five normal images may lie above the threshold and the result depends less on any one of them.
+
+To achieve a fair comparison between the methods and avoid the inconsistencies encountered in the prior evaluations and discussed in Section~\ref{sec:prior_evals}, this work computes all the metrics for all the methods with the same scripts, based on the implementations of Anomalib~\cite{akcay2022anomalib}.
+First, each trained model is run on the full official test set with the inference code of its authors, and the anomaly map and the original image score of every test image are saved in a common format.
+All maps are brought to a resolution of $256\times256$ pixels, and the ground truth masks are resized to the same size with nearest-neighbor interpolation.
+This is the input size used for DRAEM in the MIAD benchmark~\cite{bao2023miad} and by ULSAD~\cite{patra2024ulsad}, the size at which Dinomaly evaluates localization~\cite{guo2025dinomaly}, and the standard setting according to MVTec AD 2~\cite{heckler2026mvtec2}.
+A common resolution is needed because AUPRO counts pixels, so maps of different sizes would not be compared on the same terms, although the downscaling can make the smallest defects harder to detect~\cite{heckler2026mvtec2}.
+Dinomaly and INP-Former resize the image to $448\times448$ and then keep a central crop of $392\times392$ pixels~\cite{guo2025dinomaly,luo2025inpformer}, so their maps cover only the central $224\times224$ pixels of this frame.
+The pixels outside the crop are given a value lower than any in the map, so they are never marked as anomalous and a defect lying there counts as missed.
+Second, a single script reads these files, checks that they contain exactly the images of the official test set, and computes the image-level metrics from the image scores and AUPRO from the maps and masks.\footnote{The image scores are first replaced by their ranks, which keeps their order. This avoids an automatic rescaling that the underlying library applies only to scores outside $[0,1]$, and it does not change AUROC or Recall@x\%FPR, which depend only on the order of the scores.}
+As a check that saving and reading the files did not alter the scores, the labels or the order of the images, the image-level AUROC is computed from the original scores of each method both by its export code and by the evaluation script, and the two values differ by less than $10^{-6}$ for every method on every MIAD category.
+As a result, the four methods differ only in their anomaly maps, while the metric implementations, the image score rule, the test images, the resolution and the evaluated area are the same for all of them.
+
+\section{Training Protocols} \label{sec:training_protocols}
+All the models are trained in the single-class setting, with a separate model for each category of MIAD and each asset of InsPLAD-fault, on the normal images of the official training set.
+Each method is trained with its official implementation and with the training settings of its authors, which are the same for both datasets, and no hyperparameter is tuned on MIAD or InsPLAD-fault.
+The code is changed only where the two datasets require it, to read their categories and JPEG images and, except for Dinomaly, to resume a training interrupted by the time limit of the cluster; any other difference from the papers is stated below.
+No checkpoint is selected using the test images, for the reason given in Section~\ref{sec:prior_evals}~\cite{heckler2026mvtec2}: every model is evaluated after the last epoch or iteration of its training.
+Each model is trained once, with a single random seed, so the variance between runs is not measured.
+
+\subsection{DRAEM}
+DRAEM follows the official code~\cite{draem_repo}, whose settings are also the ones used in the MIAD benchmark~\cite{bao2023miad}.
+The simulated anomalies are generated from the textures of the DTD dataset~\cite{cimpoi2014dtd}.
+Adam is used as the optimizer with a batch size of 8 and a learning rate of $10^{-4}$, which is multiplied by 0.2 after epochs 560 and 630, for a total of 700 epochs~\cite{bao2023miad}.
+This schedule differs from the paper, which states a factor of 0.1 after epochs 400 and 600~\cite{zavrtanik2021draem}.
+
+\subsection{Dinomaly}
+Dinomaly is trained with the class-separated script released by its authors, in which only the list of categories is changed.
+The encoder is a ViT-Base/14 pre-trained with DINOv2 with registers~\cite{guo2025dinomaly}.
+The optimizer is StableAdamW with a batch size of 16 and a weight decay of $10^{-4}$, and the learning rate rises to $2\cdot10^{-3}$ in the first 100 iterations and then decays to $2\cdot10^{-4}$ with a cosine schedule, for a total of 5,000 iterations per category, as done by the authors in the same setting.
+The released script differs from the paper in two details, which are kept unchanged: the share of positions whose gradient is reduced by the loose loss rises to 90\% over 1,000 iterations, the value the paper gives for the multi-class setting, instead of 500, and the epsilon of the optimizer is $10^{-8}$ instead of $10^{-10}$~\cite{guo2025dinomaly}.
+
+\subsection{INP-Former}
+INP-Former is trained with the single-class script released by its authors, whose default settings are the ones reported in the paper~\cite{luo2025inpformer}.
+It uses the same encoder as Dinomaly.
+The optimizer is StableAdamW with a learning rate of $10^{-3}$ and a weight decay of $10^{-4}$, for 200 epochs with a batch size of 16, and 6 INPs are used~\cite{luo2025inpformer}.
+
+\subsection{ULSAD}
+ULSAD is trained with the official implementation, built on Anomalib, and with the configuration released by its authors for MVTec AD~\cite{patra2024ulsad}.
+Images are resized to $256\times256$ pixels, and the features are extracted by a Wide-ResNet50-2 pre-trained on ImageNet.
+The optimizer is Adam with a batch size of 8, a learning rate of $2\cdot10^{-4}$ and a weight decay of $2\cdot10^{-5}$, for a total of 200 epochs~\cite{patra2024ulsad}.
+The quantiles that normalize the local and global maps are computed on a validation set of normal images~\cite{patra2024ulsad}, which neither MIAD nor InsPLAD-fault provides.
+For this purpose, 10\% of the normal training images of each category or asset are held out, so the model is trained on the remaining 90\%.
+The released code instead computes the quantiles on the normal images of the test set and keeps the checkpoint with the highest image-level AUROC on the test set, so the training script is replaced by one that avoids both, in line with the paper.
+
+\subsection{Training Budgets}
+The training budgets are those of the authors, and they differ considerably in the number of iterations per category.
+Dinomaly is trained for a fixed number of iterations, while the other methods are trained for a fixed number of epochs.
+For this reason, Table~\ref{tab:training_budget} gives the training budget of each method in the same unit, the number of iterations per category of MIAD, which has 10,000 normal training images per category.
+On InsPLAD-fault the number of iterations per epoch depends on the number of training images of each asset.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Training budget of each method on MIAD. The number of iterations is computed from the budget set by the authors. ULSAD holds out 10\% of the 10,000 normal training images of each category for validation.}
+\label{tab:training_budget}
+\begin{tabular}{l r r r r r}
+\toprule
+\textbf{Method} & \textbf{Authors' budget} & \textbf{Train images} & \textbf{Batch size} & \textbf{Iterations} & \textbf{Epochs} \\
+\midrule
+DRAEM      & 700 epochs         & 10,000 & 8  & 875,000 & 700 \\
+Dinomaly   & 5,000 iterations   & 10,000 & 16 & 5,000   & 8   \\
+INP-Former & 200 epochs         & 10,000 & 16 & 125,000 & 200 \\
+ULSAD      & 200 epochs         & 9,000  & 8  & 225,000 & 200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Evaluated Datasets}
+An introduction to MIAD and InsPLAD-fault is already provided in Section~\ref{subsec:maintenance_datasets}.
+This section describes the properties of the two datasets that are relevant for the experiments and how they are used in this work.
+
+\subsection{MIAD}
+MIAD is the only one of the two datasets with pixel-level annotations, so it is used for both the image-level and the pixel-level evaluation.
+Since its images are rendered, the ground truth masks are generated automatically together with them, which avoids the high cost of labeling pixel-precise masks by hand~\cite{bao2023miad}.
+The uncontrolled factors simulated by the rendering differ between scenarios: only the viewpoint varies in Photovoltaic Module, while viewpoint, background and surface all vary in Electrical Insulator, Wind Turbine and Witness Mark.
+Two scenarios, Electrical Insulator and Nut and Bolt, are set at night to reflect real maintenance inspection conditions, since the inspection of some equipment can be carried out only at that time.
+The images are $512\times512$ pixels~\cite{bao2023miad}, and each method resizes them to its own input size, $256\times256$ for DRAEM and ULSAD and $448\times448$ for Dinomaly and INP-Former before the center crop (Section~\ref{sec:eval_protocol}).
+Every test set is balanced, with 2,500 normal and 2,500 anomalous images, but the anomaly types within a scenario are not, so the results for an uncommon type, such as the 100 foreign bodies of Photovoltaic Module, rest on far fewer images.
+Additionally, to avoid leakage between the two sets, the authors sample the camera angles of the training and test images from disjoint intervals and split the surface textures randomly between them~\cite{bao2023miad}.
+
+\subsection{InsPLAD-Fault}
+InsPLAD-fault images come from a real transmission line in the north-east of Brazil and were cropped from full images captured by drone in Full HD resolution~\cite{vieiraesilva2023insplad}.
+The capture followed a protocol defined with the operator of the line, which fixes the angle and the distance from which each asset is photographed, so that the assets are centered in the images.
+The remaining variation is not controlled, and the authors list cluttered backgrounds, perspective distortion, occlusion and varying lighting among the challenges of the dataset.
+The images of InsPLAD-fault are square crops of single assets, cut out of the full images~\cite{vieiraesilva2023insplad}.
+It provides only image-level labels, so it is used for the image-level evaluation alone (Section~\ref{sec:eval_protocol}).
+The assets also differ widely in their number of images: the training sets range from 462 to 4,834 images, and the share of anomalous test images goes from 4\% for Yoke Suspension to 49\% for Vari-grip.
+
+Table~\ref{tab:datasets} summarizes the categories of MIAD and the assets of InsPLAD-fault, with the anomaly types and the number of images of the official splits.
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\caption{Categories of MIAD and assets of InsPLAD-fault used in this work, with the anomaly types of their test sets and the number of images of the official splits~\cite{bao2023miad,vieiraesilva2023insplad}. The anomaly types follow the folder names of the datasets, and the number of test images of each type is given in parentheses.}
+\label{tab:datasets}
+\begin{tabular}{l l r r r}
+\toprule
+& & & \multicolumn{2}{c}{\textbf{Test}} \\
+\cmidrule(lr){4-5}
+\textbf{Category} & \textbf{Anomaly types} & \textbf{Train} & \textbf{Normal} & \textbf{Anomalous} \\
+\midrule
+\multicolumn{5}{l}{\textit{MIAD, surface anomalies}} \\
+Electrical Insulator & broken (2,500) & 10,000 & 2,500 & 2,500 \\
+Metal Welding & weld pit (2,000), & 10,000 & 2,500 & 2,500 \\
+ & weld beading (500) & & & \\
+Photovoltaic Module & broken (1,200), miss (1,200), & 10,000 & 2,500 & 2,500 \\
+ & foreign body (100) & & & \\
+Wind Turbine & crack (2,500) & 10,000 & 2,500 & 2,500 \\
+\midrule
+\multicolumn{5}{l}{\textit{MIAD, logical anomalies}} \\
+Catenary Dropper & broken (1,000), & 10,000 & 2,500 & 2,500 \\
+ & looseness (1,000), miss (500) & & & \\
+Nut and Bolt & miss nut (850), & 10,000 & 2,500 & 2,500 \\
+ & miss bolt (850), looseness (800) & & & \\
+Witness Mark & looseness (2,500) & 10,000 & 2,500 & 2,500 \\
+\midrule
+\multicolumn{5}{l}{\textit{InsPLAD-fault}} \\
+Glass Insulator & missing cap (90) & 2,298 & 581 & 90 \\
+Lightning Rod Susp. & rust (50) & 462 & 117 & 50 \\
+Pol.\ Ins.\ Upper Shackle & rust (102) & 935 & 235 & 102 \\
+Vari-grip & bird's nest (63), rust (48) & 477 & 114 & 111 \\
+Yoke Suspension & rust (49) & 4,834 & 1,207 & 49 \\
+\bottomrule
+\end{tabular}
+\end{table}

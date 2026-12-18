@@ -1,0 +1,92 @@
+\begin{figure}[ht]
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[
+        font=\footnotesize,
+        >={Stealth[length=2.2mm]},
+        data/.style={draw, rounded corners=1pt, minimum width=0.85cm, minimum height=0.9cm, fill=gray!8, align=center},
+        op/.style={draw, rounded corners=3pt, align=center, fill=white, inner sep=3pt},
+        eblk/.style={draw, rounded corners=1pt, minimum width=0.28cm, minimum height=1.0cm, fill=gray!15, inner sep=0pt},
+        dblk/.style={draw, rounded corners=1pt, minimum width=0.28cm, minimum height=1.0cm, fill=blue!10, inner sep=0pt},
+        net/.style={draw, rounded corners=3pt, align=center, fill=orange!12, inner sep=4pt},
+        add/.style={draw, circle, inner sep=0pt, minimum size=0.34cm, fill=white},
+        loss/.style={draw, dashed, rounded corners=2pt, align=center, inner sep=2pt, fill=white},
+        num/.style={draw, circle, inner sep=0.6pt, font=\scriptsize\bfseries, fill=white},
+        flow/.style={->, thick},
+        sup/.style={->, dashed, gray!70!black}
+    ]
+        \coordinate (y0) at (0,-0.95);
+        \coordinate (y1) at (0,-1.5);
+        \coordinate (y2) at (0,-2.05);
+        \coordinate (y3) at (0,0.95);
+        % ----- input and frozen encoder (12 Transformer layers) -----
+        \node[data] (x) at (0.2,0) {input\\image};
+        \foreach \i in {1,...,10} { \node[eblk] (e\i) at ({1.35+0.42*\i}, 0) {}; }
+        \foreach \i in {11,12} { \node[eblk, dashed, draw=gray, fill=white] (e\i) at ({1.35+0.42*\i}, 0) {}; }
+        \draw[flow] (x) -- (e1);
+        \foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,9} { \draw[->] (e\i) -- (e\j); }
+        \node[font=\scriptsize, gray, anchor=north west, inner sep=1pt] at ($(e11.south west)+(-0.02,-0.24)$) {discarded};
+        \begin{scope}[on background layer]
+            \node[draw, dashed, rounded corners=2pt, fit=(e3)(e6), inner sep=1.5pt] (eg1) {};
+            \node[draw, dashed, rounded corners=2pt, fit=(e7)(e10), inner sep=1.5pt] (eg2) {};
+            \node[draw, gray, rounded corners=4pt, fit=(e1)(e12), inner sep=6pt] (encbox) {};
+        \end{scope}
+
+        % ----- collection of the 8 middle layers -> noisy bottleneck -----
+        \foreach \i in {3,...,10} { \draw (e\i.north) -- (e\i.north |- y3); }
+        \draw[thick] (e3.north |- y3) -- (7.25,0.95);
+        \node[add] (agg) at (7.25,0) {$+$};
+        \draw[flow] (7.25,0.95) -- (agg);
+        \node[font=\footnotesize, above=0.02cm of $(e1.north |- y3)!0.5!(e12.north |- y3)$]
+            {frozen pre-trained ViT encoder (DINOv2-R), 12 layers};
+        \node[font=\scriptsize, align=left, anchor=west] at (7.32,0.5) {8 middle\\layers};
+        \node[net] (bn) at (9.9,0) {Noisy\\Bottleneck\\[-1pt]{\scriptsize MLP + Dropout}\\[-2pt]{\scriptsize (training only)}};
+        \node[num] at (bn.north east) {1};
+        \draw[flow] (agg) -- (bn);
+
+        % ----- decoder (8 Transformer layers, Linear Attention), right to left -----
+        \foreach \i in {1,...,8} { \node[dblk] (d\i) at ({5.97-0.42*\i}, -3.0) {}; }
+        \foreach \i [evaluate=\i as \j using int(\i+1)] in {1,...,7} { \draw[->] (d\i) -- (d\j); }
+        \draw[flow] (bn.south) |- (d1.east);
+        \begin{scope}[on background layer]
+            \node[draw, dashed, rounded corners=2pt, fit=(d1)(d4), inner sep=1.5pt] (dg2) {};
+            \node[draw, dashed, rounded corners=2pt, fit=(d5)(d8), inner sep=1.5pt] (dg1) {};
+            \node[draw, gray, rounded corners=4pt, fit=(d1)(d8), inner sep=6pt,
+                  label={[font=\footnotesize, align=center]below:decoder\\(8 Transformer layers,\\Linear Attention)}] (decbox) {};
+        \end{scope}
+        \node[num] at (decbox.north east) {2};
+
+        % ----- loose group-to-group reconstruction -----
+        \node[add] (fe1) at (eg1 |- y0) {$+$};
+        \node[add] (fe2) at (eg2 |- y0) {$+$};
+        \node[add] (fd1) at (eg1 |- y2) {$+$};
+        \node[add] (fd2) at (eg2 |- y2) {$+$};
+        \draw[->] (eg1) -- (fe1);  \draw[->] (eg2) -- (fe2);
+        \draw[->] (dg1) -- (fd1);  \draw[->] (dg2) -- (fd2);
+        \node[font=\scriptsize, right=0.03cm of fe1] {$f_E^{1}$};
+        \node[font=\scriptsize, right=0.03cm of fe2] {$f_E^{2}$};
+        \node[font=\scriptsize, right=0.03cm of fd1] {$f_D^{1}$};
+        \node[font=\scriptsize, right=0.03cm of fd2] {$f_D^{2}$};
+        \node[loss, minimum height=0.45cm] (L) at ($(eg1.center |- y1)!0.5!(eg2.center |- y1)$)
+            {\makebox[1.9cm]{$D_{\cos}(f_E^{1}, f_D^{1})$}\hspace{0.6cm}\makebox[1.9cm]{$D_{\cos}(f_E^{2}, f_D^{2})$}};
+        \draw[->] (fe1) -- (fe1 |- L.north);  \draw[->] (fd1) -- (fd1 |- L.south);
+        \draw[->] (fe2) -- (fe2 |- L.north);  \draw[->] (fd2) -- (fd2 |- L.south);
+        \node[num] (n3) at (6.55,-1.5) {3};
+        \node[font=\footnotesize, align=left, right=0.05cm of n3] {Loose\\Reconstruction};
+
+        % ----- test time: anomaly map and image score -----
+        \node[op] (mean) at (0.25,-1.5) {mean of the\\2 $D_{\cos}$ maps};
+        \draw[flow] (L.west) -- (mean.east);
+        \node[data, below=0.4cm of mean] (M) {$M$};
+        \node[font=\scriptsize, left=0.05cm of M, align=right] {anomaly\\map};
+        \draw[flow] (mean) -- (M);
+        \node[op, below=0.4cm of M] (top) {mean of top 1\%};
+        \draw[flow] (M) -- (top);
+        \node[data, below=0.4cm of top, minimum width=0.8cm, minimum height=0.8cm] (s) {$s$};
+        \draw[flow] (top) -- (s);
+        \node[font=\scriptsize, left=0.05cm of s, align=right] {image\\score};
+    \end{tikzpicture}%
+    }
+    \caption{Overview of Dinomaly, adapted from \textcite{guo2025dinomaly}. The frozen encoder extracts the features of the input image; the features of its 8 middle layers are added and passed through the Noisy Bottleneck (1), where Dropout corrupts them during training, while the deeper layers are discarded. The decoder (2), whose attention layers use Linear Attention, reconstructs the encoder features. The reconstruction is loose (3): the features of each group of 4 layers are added, and each encoder group $f_E^{k}$ is compared with the corresponding decoder group $f_D^{k}$ through the cosine distance $D_{\cos}$, the shallow encoder group being paired with the last decoder group. During training, the cosine distance between the corresponding groups is minimized; at test time, the cosine distances computed at every position of the two groups are averaged into the anomaly map $M$, and the image score $s$ is the mean of its top 1\% values.}
+    \label{fig:dinomaly}
+\end{figure}

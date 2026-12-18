@@ -1,0 +1,237 @@
+\chapter{Results} \label{chap:results}
+
+This chapter presents the results of the four evaluated methods, first on MIAD and then on InsPLAD-fault.
+For MIAD, the image-level and pixel-level results are given first, followed by the effects of the image score rule, which is examined on both datasets, a comparison with the published results of the MIAD benchmark, and a separate study of the Witness Mark category, on which every method is at chance level.
+The results on InsPLAD-fault and an analysis of the detection at a low false positive rate on both datasets come next, and the chapter closes with a discussion of the behavior of each method and of the limitations of the evaluation.
+
+\section{Image-Level Results on MIAD} \label{sec:image_results_miad}
+\input{resources/tables/miad_image_scores.tex}
+
+INP-Former obtains the highest mean results on MIAD, with an AUROC of 0.86 and a Recall@1\%FPR of 0.50, closely followed by Dinomaly with 0.85 and 0.45 (Table~\ref{tab:miad_image_scores}).
+DRAEM reaches 0.77 AUROC and 0.29 Recall@1\%FPR, and ULSAD only 0.67 and 0.12.
+The advantage of Dinomaly and INP-Former over DRAEM is present on most categories: they have a higher AUROC on five of the seven, the exceptions being Photovoltaic Module, where DRAEM is only 0.01 above them, and Witness Mark, where all methods are at chance level (Section~\ref{sec:witness_mark}).
+ULSAD is the weakest method on average and is close to chance on Electrical Insulator and Photovoltaic Module, with 0.52 and 0.51.
+
+Some of the differences between categories are shared by all methods.
+For instance, Catenary Dropper and Photovoltaic Module are handled well by DRAEM, Dinomaly and INP-Former, with an AUROC of at least 0.96 and 0.99 respectively, while on Nut and Bolt no method exceeds 0.81 and on Witness Mark none exceeds 0.50.
+Other differences depend on the method, as on Wind Turbine, where Dinomaly and INP-Former reach 0.97 against 0.86 for DRAEM and 0.85 for ULSAD, and on Metal Welding, where DRAEM reaches only 0.61 against 0.84 to 0.87 for the other three.
+
+In AUROC, on average every method performs better on surface than on logical scenarios; however, this gap is mostly due to Witness Mark, where all methods are at chance level (Section~\ref{sec:witness_mark}).
+Excluding Witness Mark, the logical mean AUROC becomes 0.83, 0.85, 0.90 and 0.73 for DRAEM, Dinomaly, INP-Former and ULSAD respectively, so the gap shrinks to 0.09 for Dinomaly and 0.04 for INP-Former, while DRAEM and ULSAD even score higher than on surface categories.
+Recall@1\%FPR is low for every method on Metal Welding, Nut and Bolt and Witness Mark, a surface category and two logical ones, with at most 0.19, 0.15 and 0.01, while on the other four categories at least one method detects more than half of the anomalous images.
+The mean Recall@1\%FPR follows the same order of the methods, with larger gaps between them, and is analyzed in Section~\ref{sec:detection_low_rate}; its dependence on the score rule is shown in Section~\ref{sec:effects_score_rule}. 
+
+\section{Pixel-Level Results on MIAD} \label{sec:pixel_results_miad}
+\input{resources/tables/miad_pixel_scores.tex}
+
+Dinomaly and INP-Former also localize the anomalies best on average, with a mean AUPRO of 0.75 up to 30\% FPR and of 0.62 up to 5\% FPR, followed by DRAEM with 0.67 and 0.46 and by ULSAD with 0.52 and 0.22 (Table~\ref{tab:miad_aupro}).
+They obtain the highest AUPRO up to 30\% FPR on Electrical Insulator, Metal Welding, Catenary Dropper and Nut and Bolt, and retain most of it at the stricter 5\% limit.
+DRAEM, in contrast, drops from 0.44 to 0.07 on Metal Welding and from 0.64 to 0.08 on Catenary Dropper, so there it localizes the defects only when many false positives are allowed.
+On Photovoltaic Module and Wind Turbine, however, DRAEM localizes better, with 1.00 and 0.92 against 0.77 and 0.80 for Dinomaly and INP-Former.
+A plausible cause is their center crop, as a defect lying entirely outside it is missed at every threshold (Section~\ref{sec:eval_protocol}).
+
+As at image level, the gap between surface and logical scenarios is primarily attributable to Witness Mark.
+Without it, only DRAEM is worse on logical than on surface scenarios, with 0.67 against 0.82, which agrees with the statement of the MIAD authors that DRAEM is better suited to surface anomalies~\cite{bao2023miad}.
+Dinomaly and INP-Former score almost the same AUPRO for both types, while ULSAD performs much better on logical ones, with 0.75 as opposed to 0.49.
+
+\input{resources/tables/ulsad_branches.tex}
+The weak localization of ULSAD on surface scenarios can be partly explained by evaluating the maps of its two branches separately (Table~\ref{tab:ulsad_branches}).
+The global map has a low AUPRO on every scenario, with a mean of 0.30, in line with the tendency of its autoencoder to reproduce fine details poorly (Section~\ref{subsec:ulsad_global}).
+Averaging it with the local map therefore lowers the AUPRO where the local map works well, as on Electrical Insulator, where the score shrinks from 0.77 to 0.63.
+On Metal Welding and Photovoltaic Module, however, the local map fails as well, with an AUPRO of 0.23 on both.
+This work cannot isolate the cause of this failure, but PatchCore, which in its default setting uses the same two layers of the same backbone~\cite{roth2022patchcore, patra2024ulsad}, also obtains the lowest AUPRO of the MIAD benchmark on these two scenarios, 0.47 and 0.52~\cite{bao2023miad}.
+
+A good performance at one level does not imply a good one at the other, as noted in the MIAD benchmark~\cite{bao2023miad}.
+The image score is the maximum value of the map, so a high value on a small part of the defect is enough to detect an image.
+AUPRO, instead, measures how much of each defect is marked, while tolerating a share of falsely marked normal pixels.
+On Metal Welding, for example, ULSAD reaches an AUROC of 0.85 but an AUPRO of only 0.25, and DRAEM obtains an AUROC of 0.96 on Catenary Dropper but an AUPRO of 0.64.
+Conversely, on Nut and Bolt, ULSAD achieves an AUPRO of 0.80 but an AUROC of only 0.54.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{resources/images/miad_qualitative.pdf}
+\caption{Qualitative anomaly segmentation results of the evaluated methods on MIAD, overlaid on the input image, for one anomalous test image per category, drawn at random. The color scale of each method spans the minimum to the maximum of its maps over the test set of the category. Gray pixels lie outside the center crop of Dinomaly and INP-Former.}
+\label{fig:miad_qualitative}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{resources/images/miad_qualitative_maps.pdf}
+\caption{Anomaly maps of the evaluated methods on MIAD, for the same anomalous test images as in Figure~\ref{fig:miad_qualitative}, shown without the input image underneath. The color scale of each method spans the minimum to the maximum of its maps over the test set of the category. Gray pixels lie outside the center crop of Dinomaly and INP-Former.}
+\label{fig:miad_qualitative_maps}
+\end{figure}
+
+Figures~\ref{fig:miad_qualitative} and~\ref{fig:miad_qualitative_maps} illustrate the anomaly maps of the four methods for one randomly drawn anomalous image per category, overlaid on the input image in the first and on their own in the second.
+The overlay shows where on the object each response falls, whereas the plain maps display their contrast more clearly.
+The following observations hold for these images and not necessarily for the whole test set, whose results are given in Table~\ref{tab:miad_aupro}.
+DRAEM marks some defects more sharply, especially on Electrical Insulator and Photovoltaic Module, while on the images of Wind Turbine, Catenary Dropper and Nut and Bolt its maps do not visibly indicate the defect.
+Dinomaly and INP-Former produce broader responses, and the maps of ULSAD show little to no contrast on several categories, such as Photovoltaic Module and Catenary Dropper.
+
+\section{Effects of the Image Score Rule} \label{sec:effects_score_rule}
+\input{resources/tables/score_rule.tex}
+
+To verify whether the reported results hold regardless of the image score rule, Table~\ref{tab:score_rule} gives the results of each method with both the maximum of the map and the native rule of its authors, described in Chapter~\ref{chap:methods}.
+ULSAD is not included, as its native rule is already the maximum of the map (Section~\ref{sec:ulsad}).
+On both datasets, the rule changes the mean AUROC of every method by at most 0.03, and the methods keep the same order in mean AUROC under both rules.
+On single scenarios the change can be larger, as for DRAEM on Electrical Insulator and Nut and Bolt, where its native rule raises the AUROC from 0.80 to 0.89 and from 0.69 to 0.79.
+
+On MIAD, Recall@1\%FPR changes more: the maximum raises the mean recall of Dinomaly and INP-Former from 0.36 to 0.45 and from 0.42 to 0.50, respectively, but lowers that of DRAEM from 0.35 to 0.29.
+With the native rules, the large advantage in mean recall of Dinomaly and INP-Former over DRAEM therefore decreases from 0.16 to just 0.01 and from 0.21 to 0.07.
+The largest change is on Electrical Insulator, where with the native rules DRAEM obtains the highest recall, 0.48 against 0.30 for Dinomaly and 0.28 for INP-Former.
+
+On InsPLAD-fault, the mean results of Dinomaly and INP-Former change only slightly, while DRAEM improves with its native rule, from 0.71 to 0.74 AUROC and from 0.07 to 0.13 Recall@1\%FPR, which still puts it far below the two.
+The recall on single assets, however, changes considerably with the native rule for all three methods, for example for Dinomaly from 0.59 to 0.47 on Vari-grip and from 0.08 to 0.22 on Polymer Insulator Upper Shackle, as at 1\% FPR only one or two normal images may lie above the threshold there (Section~\ref{sec:eval_protocol}).
+
+As a whole, the order of the methods by their mean results is the same on both datasets under both rules, but on MIAD the size of their differences in Recall@1\%FPR depends strongly on the rule.
+
+The results show that no rule is better in general, as each suits the kind of map produced by a given model and may also have to be adapted to the characteristics of the evaluated dataset.
+The map of DRAEM is sharp and has one value per pixel, so without the mean filter the score of a normal image can be set by a few isolated pixels with a high response, which the filter weakens by averaging each value with its neighbors.
+This agrees with the native rule raising the mean results of DRAEM on both datasets, and the recall more than the AUROC.
+The maps of Dinomaly and INP-Former, instead, are computed per patch and already smoothed with a Gaussian filter (Section~\ref{sec:eval_protocol}), while MIAD reports a defect pixel ratio between 0.04\% and 0.7\% for its categories~\cite{bao2023miad}, so on most of them a defect covers far less than 1\% of the image.
+The mean of the highest 1\% of the values then also includes normal pixels and lowers the score of the anomalous images.
+A single rule for all methods, as in this work, may therefore not suit every method and dataset: on MIAD it decides most of the advantage in recall of Dinomaly and INP-Former over DRAEM, while it changes the mean AUROC of every method by at most 0.03.
+At a low FPR, the image score rule can thus be as decisive for a comparison as the choice of the method, and the appropriate rule may differ depending on the method and on the target dataset.
+
+\section{Comparison with the MIAD Benchmark} \label{sec:comparison_miad}
+\input{resources/tables/draem_reproduction.tex}
+
+DRAEM, the only evaluated method that is also part of the MIAD benchmark, serves as a reference between the results of this work and the published ones (Chapter~\ref{chap:methods}).
+The image-level AUROC of DRAEM in this work closely matches that reported by \textcite{bao2023miad} on five out of seven scenarios, with the exception of Metal Welding and Nut and Bolt, where it scores much lower, which brings its mean AUROC to 0.77, against 0.85 in the MIAD benchmark (Table~\ref{tab:draem_reproduction}).
+On Nut and Bolt, the native rule of DRAEM gives 0.79, the same value as the re-run of \textcite{miyamoto2025aaad}.
+On Metal Welding, instead, DRAEM reaches only 0.61, or 0.64 with its native rule, while the two published runs report 0.95 and 0.97.
+Since this work uses the official code with the settings of the MIAD benchmark (Chapter~\ref{chap:experiments}) and trains each model only once, the cause of this gap could not be identified.
+
+In addition, DRAEM has a lower mean Recall@1\%FPR here than in the MIAD benchmark, mainly because of Electrical Insulator and Metal Welding, with 0.01 against 0.24 and 0.00 against 0.37, while it scores higher on Photovoltaic Module, with 0.99 against 0.85.
+Part of this difference comes from the image score rule, which lowers the results of DRAEM (Section~\ref{sec:effects_score_rule}): with its native rule, the recall on Electrical Insulator rises to 0.48, while on Metal Welding it stays at 0.01.
+MIAD defines the image score as the maximum of the map and runs the official code of DRAEM~\cite{bao2023miad}, which takes it after applying a mean filter~\cite{draem_repo}.
+The filter is not applied here, so that the image score of every method depends only on its map (Section~\ref{sec:eval_protocol}), and therefore reports both rules in Table~\ref{tab:draem_reproduction}.
+With the filter, the mean AUROC and recall of DRAEM rise to 0.80 and 0.35, closer to the 0.85 and 0.35 of the MIAD benchmark.
+Yet the poor performance on Metal Welding remains, which suggests that the score rule is not the only difference.
+
+Compared with DRAEM, which in the MIAD benchmark has the highest mean AUROC and Recall@1\%FPR, INP-Former and Dinomaly reach almost the same mean AUROC, 0.86 and 0.85 against 0.85, and the re-run of \textcite{miyamoto2025aaad} gives DRAEM 0.86 as well.
+INP-Former leads DRAEM by 0.09 AUROC in this work (Table~\ref{tab:miad_image_scores}), but by only 0.01 over the DRAEM of the MIAD benchmark.
+A noticeable gain is instead achieved in Recall@1\%FPR, with a mean of 0.50 for INP-Former and 0.45 for Dinomaly, against 0.35 for DRAEM in MIAD.
+The gain comes mainly from Electrical Insulator, Wind Turbine and Catenary Dropper, where INP-Former catches 62\%, 92\% and 76\% of the anomalous images, while no method of the MIAD benchmark exceeds 24\%, 67\% and 60\%, respectively.
+Regarding AUPRO, discussed in Section~\ref{sec:pixel_results_miad}, the mean score of both INP-Former and Dinomaly has not improved since the benchmark: DRAEM already achieved the same score of 0.75 there, and UniAD reached 0.77.
+
+Overall, the recent methods do not clearly improve on the published results in AUROC and AUPRO, but score considerably higher in Recall@1\%FPR.
+Recall is further discussed in Section~\ref{sec:detection_low_rate}.
+
+\section{Witness Mark} \label{sec:witness_mark}
+
+Witness Mark is the only category on which every evaluated method is at chance level.
+All four methods reach an image-level AUROC between 0.49 and 0.50 and a Recall@1\%FPR of 0.01 (Table~\ref{tab:miad_image_scores}), and the native image score rule does not change this (Section~\ref{sec:effects_score_rule}).
+The anomaly maps do not locate the defect either, with an AUPRO of at most 0.21 (Table~\ref{tab:miad_aupro}).
+
+However, this observation is not unique to this evaluation.
+In the MIAD benchmark, no method detects more than 3\% of the anomalous images at 1\% FPR, and all methods, except PatchCore with an AUROC of 0.71, are at or close to chance~\cite{bao2023miad}.
+\textcite{miyamoto2025aaad} re-ran PatchCore, Reverse Distillation and DRAEM with the settings of MIAD and also obtained results at chance level for every method.
+Therefore, even the 0.71 of PatchCore was not reproduced, and, to the best of our knowledge, no other published result showed that defects in Witness Mark can be detected successfully under the full MIAD conditions.
+
+\textcite{miyamoto2025aaad} attribute this failure to the type of the anomaly: the defect consists of the misalignment between the mark on the nut and the mark on the base.
+The authors presume that this type of detection would require a semantic understanding, which the methods do not provide because they do not capture the global features.
+This conclusion is challenged by two main aspects.
+First, MIAD studies the performance of the methods without the uncontrolled factors, adding only one at a time to the baseline~\cite{bao2023miad}: without them several methods reach an AUROC of 0.95 or 1.00, and the majority fail with the combination of the three uncontrolled factors, although a single factor already lowers the results of most methods.
+Second, ULSAD uses global information but does not perform better here, as the global branch alone reaches 0.49 (Table~\ref{tab:ulsad_branches}).
+Nevertheless, this evidence is limited, since the global branch is also at chance on Electrical Insulator, Photovoltaic Module and Nut and Bolt, so ULSAD may not be a good representative of global understanding.
+The difficulty of Witness Mark therefore seems to come mainly from the uncontrolled factors rather than from the nature of the anomaly.
+
+As every method is at chance, this category lowers the mean logical AUROC of every method, and is the main cause of the gap between surface and logical scenarios (Section~\ref{sec:image_results_miad}).
+
+\section{Results on InsPLAD-Fault} \label{sec:insplad_results}
+\input{resources/tables/insplad_results.tex}
+
+Dinomaly obtains the highest mean results on InsPLAD-fault, with an AUROC of 0.89 and a Recall@1\%FPR and Recall@5\%FPR of 0.26 and 0.47, followed by INP-Former with 0.87, 0.19 and 0.39 (Table~\ref{tab:insplad_cls}).
+ULSAD achieves a mean AUROC of 0.77 and DRAEM of 0.71, while in recall DRAEM is above ULSAD, with 0.07 and 0.23 against 0.03 and 0.13.
+
+Unlike on MIAD, the results depend more on the method than on the asset.
+On InsPLAD-fault, the best and the worst method differ on average by 0.19 AUROC within an asset, while the best and the worst asset differ on average by 0.11 within a method.
+On MIAD, even excluding Witness Mark, where every method is at chance level, both differences are larger and comparable, 0.27 and 0.31 (Section~\ref{sec:image_results_miad}).
+In addition, no asset is handled effectively by every method, as the lowest AUROC on each asset lies between 0.62 and 0.74, whereas on MIAD every method reaches at least 0.92 on Catenary Dropper and 0.85 on Wind Turbine.
+
+The main trend of MIAD therefore holds on InsPLAD-fault, as Dinomaly and INP-Former are the two best methods on both datasets, and on InsPLAD-fault they are the top two in AUROC and Recall@5\%FPR on every asset.
+Their advantage over DRAEM is even larger, 0.18 and 0.16 in mean AUROC against 0.08 and 0.09 on MIAD, and unlike their advantage in recall on MIAD, it still holds with the native rules (Section~\ref{sec:effects_score_rule}).
+ULSAD, instead, moves from last to third in mean AUROC, mainly because it scores much higher than DRAEM on Lightning Rod Suspension and Vari-grip, where it is 0.14 and 0.22 above it, while on the other three assets it is equal to or below DRAEM.
+
+None of the methods of this work reaches the best published mean AUROC on InsPLAD-fault, 0.94 for AttentDifferNet~\cite{vieiraesilva2024attention} and 0.95 for the detector of \textcite{wei2025ipmml}.
+The original benchmark~\cite{vieiraesilva2023insplad} reaches 0.91 and 0.90 with the normalizing flow methods DifferNet and CS-Flow.
+However, these values come from the checkpoint with the best evaluation during training, which was presumably measured on the test set (Section~\ref{sec:prior_evals}), and the authors of AttentDifferNet report the best of two training runs, while every model of this work is evaluated once, after its last training step.
+Dinomaly trained separately for each asset also obtains about the same mean AUROC as in the multi-class setting of \textcite{e2026foreground}, 0.89 against 0.90.
+
+Recall on both datasets is discussed further in Section~\ref{sec:detection_low_rate}.
+
+\section{Detection at a Low False Positive Rate} \label{sec:detection_low_rate}
+
+The image-level results on MIAD (Table~\ref{tab:miad_image_scores}) and on InsPLAD-fault (Table~\ref{tab:insplad_cls}) show that a high AUROC does not guarantee a high Recall@1\%FPR, as was already pointed out in the MIAD benchmark~\cite{bao2023miad}.
+On MIAD, a high recall is reached only where the AUROC is also very high: the ten results of Table~\ref{tab:miad_image_scores} with an AUROC of at least 0.93 have a recall between 0.55 and 0.99, whereas none of the other 18 reaches 0.50.
+
+As discussed in Section~\ref{subsec:evaluation_levels}, the two metrics measure different things, which explains this gap.
+AUROC depends only on the order of the image scores, so it is high whenever most anomalous images score higher than most normal ones, even by a small margin.
+Recall@1\%FPR, instead, only counts the anomalous images that score higher than 99\% of the normal ones, so it depends on the normal images with the highest scores.
+A method can therefore rank most anomalous images above most normal ones, and reach a high AUROC, while only a few of them exceed the highest normal scores.
+On Metal Welding, for example, Dinomaly reaches an AUROC of 0.87 but a recall of only 0.01.
+
+On Electrical Insulator, DRAEM and ULSAD catch only 1\% of the anomalous images, while Dinomaly and INP-Former reach 55\% and 62\%, although the AUROC of DRAEM is only 0.13 below that of Dinomaly.
+The difference in recall between the methods depends on the image score rule, since with its native rule DRAEM reaches a recall of 0.48 there (Section~\ref{sec:effects_score_rule}), while on Metal Welding, Nut and Bolt and Witness Mark the recall stays low for every method under both rules.
+
+On InsPLAD-fault, the mean Recall@1\%FPR of every method is lower than on MIAD (Table~\ref{tab:insplad_cls}).
+Since on four of the five assets at most five normal test images may lie above the threshold at 1\% FPR (Section~\ref{sec:eval_protocol}), Recall@5\%FPR gives a more reliable picture.
+Even at 5\% FPR, the best mean recall is 0.47, obtained by Dinomaly, so on average more than half of the faulty assets would still go undetected at this threshold.
+The small test sets are not the only cause of the low recall, since on Yoke Suspension, whose 1,207 normal test images allow 12 above the threshold, no method detects more than 10 of the 49 anomalous images at 1\% FPR.
+
+On both datasets the recall also changes widely between categories and assets, so the usefulness of these methods depends strongly on the equipment to be inspected.
+To be used widely in real inspections, methods therefore still need to improve considerably, in agreement with the conclusion of the MIAD benchmark for the methods it evaluated~\cite{bao2023miad}.
+
+\section{Discussion of the Evaluated Methods} \label{sec:discussion_methods}
+
+This section provides an interpretation of the results reported in the previous sections for each method.
+Each explanation is based either on the results of this work or on what the authors of the methods report, or is presented as a hypothesis that this work does not test.
+
+% Dinomaly and INP-Former
+Dinomaly and INP-Former, which emerge as the two best methods on average on both datasets, also behave very similarly.
+Their mean AUROC on both datasets and their mean AUPRO on MIAD differ by at most 0.02, and their largest differences, in Recall@1\%FPR, favor INP-Former on MIAD and Dinomaly on InsPLAD-fault (Sections~\ref{sec:image_results_miad}, \ref{sec:pixel_results_miad} and~\ref{sec:insplad_results}).
+This behavior is expected, as both methods share the same frozen feature encoder, the eight-layer Transformer decoder, the center crop of the input and the reconstruction of two groups of encoder layers~\cite{guo2025dinomaly, luo2025inpformer}.
+The methods differ in the components that their authors propose, namely the noisy bottleneck, linear attention and loose loss of Dinomaly, as opposed to the INP extractor, the INP-guided decoder and the soft mining loss of INP-Former.
+In the ablations of both papers, on MVTec AD in the multi-class setting, a baseline without the proposed components already reaches an image-level AUROC of 98.4\% for Dinomaly and 98.6\% for INP-Former, against 99.6\% and 99.7\% for the full methods~\cite{guo2025dinomaly, luo2025inpformer}.
+The common framework therefore already accounts for most of the performance, while the proposed components mainly reduce the remaining errors.
+Since the components of the two methods differ but their results in this work are largely consistent with one another, this points to the framework that they share as the main source of their advantage over DRAEM and ULSAD.
+Confirming this would require evaluating only the common elements on MIAD and InsPLAD-fault, which is beyond the scope of this work.
+Likewise, the small differences between the two methods cannot be attributed to their components, since each model is trained once and INP-Former is trained for 25 times more iterations than Dinomaly on MIAD (Table~\ref{tab:training_budget}).
+
+% ULSAD
+ULSAD is the weakest method on MIAD and the one with the lowest recall on both datasets, and its gap with the other methods is especially marked in localization (Section~\ref{sec:pixel_results_miad}).
+This is in contrast with its paper, which claims to outperform eight state-of-the-art methods on five benchmarks~\cite{patra2024ulsad}.
+A closer inspection of the paper, however, reveals some aspects that limit how far its results can be trusted.
+As noted in Section~\ref{subsec:ulsad_strengths_limitations}, several baselines, which the authors re-run with Anomalib~\cite{patra2024ulsad, akcay2022anomalib}, stay far below the results published by their own authors.
+For instance, on MVTec AD, DRAEM obtains an image-level AUROC of 75.3\% against 98.0\% in its paper~\cite{zavrtanik2021draem} and Reverse Distillation 79.7\% against 98.5\%~\cite{deng2022rd}, while the pixel-level AUROC and AUPRO of Reverse Distillation in the same comparison are close to those of its paper~\cite{patra2024ulsad}.
+In addition, the code released by its authors keeps the checkpoint with the highest AUROC on the test set~\cite{ulsad_repo}, which can only make the reported results more favorable.
+
+The results of this work agree with this picture, as DRAEM, which in the comparison of ULSAD is 22 points of image-level AUROC below it on MVTec AD, is above ULSAD on MIAD, with a mean AUROC of 0.77 against 0.67, and a mean AUPRO of 0.67 against 0.52.
+However, this work did not run ULSAD on any benchmark of its paper, so it cannot verify that the setup used here reproduces the published results, and part of the gap may come from this setup rather than from the method itself.
+
+% DRAEM
+On MIAD, more than half of the AUROC gap between DRAEM and Dinomaly and INP-Former comes from Metal Welding and Nut and Bolt, the two scenarios on which DRAEM differs most from its published results (Table~\ref{tab:draem_reproduction}).
+With its native rule, however, DRAEM reaches 0.79 on Nut and Bolt, only 0.05 below the MIAD benchmark and the same value as the re-run of \textcite{miyamoto2025aaad}, whereas Metal Welding is not reproduced under either rule (Section~\ref{sec:comparison_miad}).
+On Lightning Rod Suspension and Vari-grip, the only two assets with fewer than 500 training images (Table~\ref{tab:datasets}), Dinomaly is 0.20 and 0.30 AUROC above DRAEM, against 0.11 to 0.17 on the other three assets.
+INP-Former shows the same pattern, and these are also the only two assets where ULSAD is clearly above DRAEM (Table~\ref{tab:insplad_cls}).
+This agrees with the study of the training set size in the MIAD benchmark, where the AUROC of DRAEM on Electrical Insulator drops from 0.81 with all 10,000 training images to 0.63 with 1,000~\cite{bao2023miad}.
+Since DRAEM trains all its weights on the normal images of the target category, while the other three methods rely on an encoder pre-trained on a large dataset, DRAEM is plausibly more affected by a small training set.
+ULSAD, which relies on a pre-trained CNN encoder as well but is the weakest method on MIAD, also shows that a pre-trained encoder is not enough by itself.
+Together with the comparison between Dinomaly and INP-Former, these observations point to the same element: the advantage of the two recent methods most likely comes from their frozen DINOv2 encoder and the reconstruction framework built around it, rather than from the components that each of them proposes.
+
+\section{Limitations of the Evaluation} \label{sec:limitations}
+
+Several limitations of this evaluation have already been noted in the previous sections; they are collected here together with the remaining ones.
+
+The first limitation has to do with the reliability of each single result.
+Each model is trained once, with a single seed (Section~\ref{sec:training_protocols}), so the variation between runs is not measured, and small differences might be due to it.
+Moreover, DRAEM, the reference between this work and the MIAD benchmark, does not reproduce its published AUROC on Metal Welding under either score rule (Section~\ref{sec:comparison_miad}), and ULSAD was not checked on the benchmarks of its own paper (Section~\ref{sec:discussion_methods}).
+
+The second one pertains to how comparable the methods are with each other.
+The choice of this work was to use the same training settings as the authors, but their budgets differ widely, for example by a factor of 25 between Dinomaly and INP-Former (Table~\ref{tab:training_budget}), so this work compares the methods as they were published rather than under the same training effort.
+The methods also process the images at different resolutions, and the center crop of Dinomaly and INP-Former excludes the border of the image, where a defect is always counted as missed (Section~\ref{sec:eval_protocol}), so part of the differences in localization comes from the preprocessing of each method rather than from the method itself.
+The image-level results, finally, depend on the score rule (Section~\ref{sec:effects_score_rule}).
+
+The final limitation concerns the datasets.
+As MIAD is composed of synthetic images, InsPLAD-fault is the only dataset of real images in this work, and it provides no pixel-level annotations, so the localization of the methods could not be evaluated on real images.
+Its assets also contain mainly one type of anomaly, rust (Table~\ref{tab:datasets}), and some of them have only a few hundred training and test images, so its results may not hold on more diverse real data.

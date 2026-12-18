@@ -1,0 +1,27 @@
+\chapter{Conclusions} \label{chap:conclusions}
+
+This work set out to evaluate recent reconstruction-based methods on MIAD under its original protocol, and to verify on InsPLAD-fault whether the trends observed on the synthetic images of MIAD also hold on real ones.
+To keep results comparable, all four methods were evaluated with one common pipeline, and no checkpoint was selected on the test set.
+
+The trends observed on MIAD largely carry over to the real images of InsPLAD-fault: Dinomaly and INP-Former remain the two best methods, and their lead over DRAEM in AUROC is even larger there (Section~\ref{sec:insplad_results}).
+In the ablations of both papers on MVTec AD, the framework that the two methods share, built around a frozen DINOv2 encoder, already accounts for most of their performance, and in this work their results are close to each other although the components proposed by their authors differ (Section~\ref{sec:discussion_methods}).
+This shared framework is therefore the most likely source of their advantage, but it  was not evaluated on its own on MIAD or InsPLAD-fault.
+
+Compared with the original MIAD benchmark, the two methods reach a considerably higher Recall@1\%FPR with the maximum of the map, but they do not clearly exceed the AUROC and AUPRO of its best methods (Section~\ref{sec:comparison_miad}).
+On InsPLAD-fault, they also stay below the best published AUROC, although those results come from the best checkpoint or the best of two runs.
+None of the works reviewed reports recall at a fixed false positive rate on this dataset, so the recall of this work cannot be compared with previous results.
+
+Recall at a low false positive rate is the metric most affected by the image score rule, which turns the anomaly map into one score per image.
+While the rule changes the mean AUROC of every method by at most 0.03, on MIAD it shifts the mean recall by up to 0.09, and by far more on single categories, since the recall depends only on the few normal images with the highest scores (Section~\ref{sec:effects_score_rule}).
+
+At 1\% FPR, the best methods still miss a large share of the defects on several MIAD categories, and even at 5\% FPR they miss more than half of them on four of the five assets of InsPLAD-fault (Section~\ref{sec:detection_low_rate}).
+On a few synthetic scenarios, however, such as Photovoltaic Module and Wind Turbine, some already detect 90\% or more of the anomalous images while flagging only 1\% of the normal ones.
+On real images, the closest case is Vari-grip, where Dinomaly detects 68\% of the faulty assets at 5\% FPR, against at most 49\% on the other assets.
+As the results vary widely between the categories of MIAD and the assets of InsPLAD-fault, the practical usefulness of these methods depends strongly on the equipment and the anomalies to be inspected.
+
+Several directions for future work follow from these findings and from the limitations of the evaluation (Section~\ref{sec:limitations}).
+Training each model with several seeds and under equal budgets would show which of the smaller differences between methods are reliable.
+The image score rule could be selected for each method and dataset on a held-out set of normal images, possibly together with simulated anomalies, so that neither the test set nor real defects are used, and it could then be tested whether an adapted rule improves the recall at a low false positive rate.
+Finally, the evaluation should be extended to real images with pixel-level annotations, to measure the localization of these methods outside synthetic data, and to real data with more diverse types of anomalies.
+
+Overall, reliable detection at a low false positive rate remains the main open problem of visual anomaly detection for outdoor maintenance inspection, and further progress on it is needed before this technology can be widely applied in this field.
