@@ -35,12 +35,52 @@ This thesis evaluates four reconstruction-based methods (DRAEM, Dinomaly, INP-Fo
 - On Witness Mark, every method is at chance level.
 - Usefulness depends strongly on the equipment: some methods detect 90% or more of the anomalous images at 1% FPR on Photovoltaic Module and Wind Turbine, while on InsPLAD-fault the best result is 68% at 5% FPR, on Vari-grip.
 
+## Repository Structure
+
+```text
+.
+├── assets/                   # README image
+├── slides/
+│   └── presentation.pdf      # Thesis defense slides
+├── src/
+│   ├── chapters/             # One file per chapter
+│   ├── resources/            # Figures, images and tables
+│   ├── references.bib        # Bibliography
+│   ├── sapienzalogo.pdf      # Logo used by the thesis class
+│   ├── sapthesis.cls         # Sapienza thesis class
+│   ├── thesis.pdf            # Compiled thesis
+│   └── thesis.tex            # Main LaTeX file
+├── LICENSE
+└── README.md
+```
+
 ## Build
 
 ```bash
 cd src
 latexmk -pdf thesis.tex
 ```
+
+## Citation
+
+If this work is useful to your research, please cite it as:
+
+```bibtex
+@misc{rybin2026reconstruction,
+  author = {Rybin, Uladzislau},
+  title  = {Reconstruction-Based Visual Anomaly Detection for Outdoor Maintenance Inspection: An Evaluation on MIAD and InsPLAD},
+  year   = {2026},
+  note   = {Bachelor's thesis, Sapienza University of Rome},
+  url    = {https://github.com/VladGeek/BSc-Thesis}
+}
+```
+
+## Author
+
+**Uladzislau Rybin**<br>
+Bachelor's Degree in Computer Science<br>
+Faculty of Information Engineering, Computer Science and Statistics<br>
+[GitHub](https://github.com/VladGeek) · [website](https://vladgeek.com)
 
 ## License
 
