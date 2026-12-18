@@ -3,9 +3,16 @@
 My Bachelor's Thesis in Computer Science at Sapienza University of Rome, entitled ***"Reconstruction-Based Visual Anomaly Detection for Outdoor Maintenance Inspection: An Evaluation on MIAD and InsPLAD"***.
 
 <p align="center">
-  <b><a href="https://github.com/VladGeek/BSc-Thesis/raw/main/src/thesis.pdf">Download the Thesis</a></b>
-  &nbsp;·&nbsp;
-  <b><a href="slides/presentation.pdf">Slides</a></b>
+  <a href="https://github.com/VladGeek/BSc-Thesis/raw/main/src/thesis.pdf"><img src="https://img.shields.io/badge/Download%20the%20Thesis-PDF-B31B1B?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Download the Thesis"></a>
+  <a href="slides/presentation.pdf"><img src="https://img.shields.io/badge/Slides-PDF-555555?style=for-the-badge&logo=googleslides&logoColor=white" alt="Slides"></a>
+</p>
+
+<p align="center">
+  <a href="#summary">Summary</a> ·
+  <a href="#repository-structure">Structure</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#citation">Citation</a> ·
+  <a href="#author">Author</a>
 </p>
 
 <p align="center">
@@ -56,8 +63,11 @@ This thesis evaluates four reconstruction-based methods (DRAEM, Dinomaly, INP-Fo
 
 ## Build
 
+Requires a TeX distribution with biber, such as TeX Live or MacTeX.
+
 ```bash
-cd src
+git clone https://github.com/VladGeek/BSc-Thesis.git
+cd BSc-Thesis/src
 latexmk -pdf thesis.tex
 ```
 
@@ -80,7 +90,7 @@ If this work is useful to your research, please cite it as:
 **Uladzislau Rybin**<br>
 Bachelor's Degree in Computer Science<br>
 Faculty of Information Engineering, Computer Science and Statistics<br>
-[GitHub](https://github.com/VladGeek) · [website](https://vladgeek.com)
+[vlad@vladgeek.com](mailto:vlad@vladgeek.com) · [vladgeek.com](https://vladgeek.com)
 
 ## License
 
